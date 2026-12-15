@@ -1,0 +1,360 @@
+{
+  "metadata": {
+    "last_verified_at": "2026-02-09",
+    "verification_note": "Dates and scores verified against Saketh Lingerker's official certificates, scorecards, and portfolio records up to 09 February 2026."
+  },
+  "profile": {
+    "full_name": "Saketh Lingerker",
+    "certificate_name_variants": ["L Saketh", "LINGERKER SAKETH", "SAKETH LINGERKER"],
+    "headline": "Systems Engineer & AI Developer",
+    "location": "Hyderabad, Telangana, India",
+    "timezone": "IST (UTC+5:30)",
+    "summary": "Entry-level 2025 B.Tech CSE graduate from JNTUH University College of Engineering, Manthani focused on full-stack applications, retrieval-augmented AI systems, machine learning pipelines, and cloud deployment.",
+    "engineering_principles": [
+      "Grounded Systems Over Hype: Designing software around measurable latency, accuracy thresholds, clean REST APIs, and deterministic error handling.",
+      "Modularity & Clean Contracts: Separating data ingestion, ML inference, backend routing, authentication, and UI layers into independent modules.",
+      "Quantifiable Evaluation: Validating systems using frame-level F1 scores, confusion-matrix error reductions, test-set R-squared scores, and CI/CD checks.",
+      "Active Frontier (Agentic AI): Focusing on task decomposition, structured tool calling, reflection and repair loops, and grounded action outputs."
+    ],
+    "target_roles": [
+      "Software Engineer",
+      "Systems Engineer",
+      "Applied AI Developer",
+      "Machine Learning Engineer",
+      "Backend / Full-Stack Developer"
+    ]
+  },
+  "contact": {
+    "email": "saketh1805@gmail.com",
+    "phone": "+91-8688791352",
+    "portfolio_url": "https://sakethlingerker.github.io/Portfolio/",
+    "github_url": "https://github.com/sakethlingerker",
+    "linkedin_url": "https://www.linkedin.com/in/sakethlingerker/",
+    "portfolio_response_sla": "Under 24 hours"
+  },
+  "career_status": {
+    "current_employment_status": "Entry-level 2025 graduate; not yet started full-time corporate employment.",
+    "offer_held": {
+      "company": "Tata Consultancy Services (TCS Digital)",
+      "role": "Systems Engineer",
+      "selection_mode": "Off-campus selection",
+      "status": "Offer received; joining currently pending",
+      "offer_date": null,
+      "joining_date": null,
+      "ctc_compensation": null,
+      "notice_period": null
+    },
+    "availability_note": "Saketh has not yet joined TCS. Formal notice period, earliest joining date, and compensation expectations are not specified in his portfolio; recruiters can confirm availability directly at saketh1805@gmail.com."
+  },
+  "education": [
+    {
+      "degree": "B.Tech in Computer Science & Engineering",
+      "institution": "JNTUH University College of Engineering, Manthani",
+      "duration": "December 2021 – July 2025 (2021 – 2025 Batch)",
+      "grade": "CGPA 7.47 / 10.0 (First Class)",
+      "notes": "Individual semester transcripts and university elective course codes are not specified in the portfolio."
+    },
+    {
+      "degree": "Intermediate (12th Class, MPC)",
+      "institution": "Sri Gayatri Junior College",
+      "completed": "March 2021",
+      "grade": "94.4%",
+      "notes": "Board name and campus city are not specified."
+    },
+    {
+      "degree": "Secondary School (10th Class)",
+      "institution": "Vaishnavi High School",
+      "completed": "March 2019",
+      "grade": "GPA 9.5 / 10.0",
+      "notes": "Board name and city are not specified."
+    }
+  ],
+  "experience_and_training": [
+    {
+      "type": "Academic Research Internship",
+      "title": "Research Intern (AI/ML & Speech Signal Processing)",
+      "organization": "IIIT Hyderabad — Speech Lab, Language Technologies Research Center (LTRC)",
+      "duration": "01 December 2024 – 31 May 2025 (6 months)",
+      "supervisor": "Prof. Chiranjeevi Yarra (Assistant Professor, LTRC)",
+      "research_topic": "Multimodal Multi-Video Question and Answering (VAD, ASR forced alignment, QA, Video Stitching)",
+      "key_findings": "In portfolio research records (61,677 evaluated lecture frames at 10 ms shift), configurable short-gap recovery post-processing raised rVAD 2.0 frame-level accuracy from 91.54% baseline to 96.02% (+4.48 percentage points) at 100 frames (1.0 s), achieving 0.9791 F1, 0.9943 recall, 0.9643 precision, and a 70.4% reduction in false negatives (1,116 to 330 frames) compared to the 50-frame configuration. WhisperX base and large-v3 both achieved 0.978 word-level VAD coverage.",
+      "methodological_caveat": "Benchmark accuracy used SRT subtitle intervals as the speech reference; Saketh explicitly noted that SRT gaps reflect human reading cadence rather than true acoustic silence boundaries, and no published papers resulted from the internship."
+    },
+    {
+      "type": "Technical Training Program",
+      "title": "AI/ML Student Trainee",
+      "organization": "iHub-Data, IIIT Hyderabad",
+      "duration": "May 2024 – October 2024 (6 months)",
+      "credential": "Certificate of Proficiency (signed by Dr. C K Raju and Dr. Monalisa P)",
+      "focus": "Intensive training and coding assignments in Machine Learning, Deep Learning, NLP, and Computer Vision using Python, TensorFlow, PyTorch, Scikit-Learn, NumPy, Pandas, and Matplotlib."
+    },
+    {
+      "type": "Employability Training & Assessment",
+      "title": "TCS iON Job Achiever Programme (Trainee)",
+      "organization": "TCS iON (College-Collaborated Program)",
+      "duration": "July 2025 – February 2026",
+      "focus": "Training and standardized assessments in Python, C, SQL/DBMS, SDLC fundamentals, cognitive aptitude, and English communication (training program, not employment)."
+    },
+    {
+      "type": "Virtual Job Simulations",
+      "title": "Deloitte & Tata Group Virtual Job Simulations (Forage)",
+      "organization": "Forage",
+      "duration": "December 2025 (11–12 Dec 2025)",
+      "focus": "Completed practical simulation tasks in Data Analysis & Forensic Technology (Deloitte) and GenAI-Powered Data Analytics, Delinquency Prediction & Collections Strategy (Tata Group)."
+    }
+  ],
+  "skills": {
+    "core_daily_strengths": [
+      "Python", "SQL (SQLite, MySQL)", "Flask", "Streamlit", "Scikit-Learn",
+      "Pandas", "NumPy", "Git", "RAG Pipelines (LangChain, PyMuPDF, FAISS, ChromaDB)",
+      "Speech VAD & ASR Evaluation (rVAD 2.0, WhisperX)"
+    ],
+    "working_knowledge": [
+      "JavaScript (ES6+)", "HTML5", "CSS3", "Google Gemini API", "Groq API",
+      "Hugging Face Transformers", "NLTK / VADER / TextBlob", "PyTorch",
+      "Stable Diffusion / CUDA", "Random Forest / XGBoost / SGDClassifier",
+      "Docker", "GitHub Actions (CI/CD)", "AWS (EC2, ECR, S3, IAM)",
+      "Power BI", "Chart.js", "Matplotlib", "Geopandas"
+    ],
+    "foundational_or_basic": [
+      "MongoDB (Basic — self-rated on resume)",
+      "TensorFlow / Keras (Basic — self-rated on resume)",
+      "C", "React", "Node.js", "Express", "Java", "MLflow"
+    ]
+  },
+  "projects": [
+    {
+      "id": 1,
+      "name": "Enterprise-Ready RAG Agent",
+      "category": "Generative AI · RAG",
+      "featured": true,
+      "duration": "~2 months",
+      "role": "Solo Developer",
+      "summary": "PDF question-answering and research assistant using PyMuPDF table-to-Markdown restoration, LangChain chunking, dual FAISS/ChromaDB indexing, Groq Llama 3.1/3.3 70B & Gemini inference, page-level citations, and automated arXiv paper discovery.",
+      "tech_stack": ["Python", "LangChain", "PyMuPDF", "FAISS", "ChromaDB", "Groq API (Llama 3.1/3.3 70B)", "Google Gemini", "Streamlit", "ArXiv Search"],
+      "reported_metrics": "Portfolio reports ~80% reduction in hallucinated responses, under 5 seconds average query latency, and 4+ reusable enterprise use cases.",
+      "github_url": "https://github.com/sakethlingerker/Enterprise-Ready-RAG-Agent",
+      "live_url": "https://enterprise-ready-rag-agent.streamlit.app/"
+    },
+    {
+      "id": 2,
+      "name": "Vehicle Insurance MLOps Pipeline",
+      "category": "Cloud · MLOps",
+      "featured": true,
+      "duration": "~3 months",
+      "role": "Solo Developer",
+      "summary": "6-stage automated ML pipeline covering MongoDB Atlas ingestion, YAML schema validation, Scikit-Learn feature transformation, S3 benchmark-gated model promotion, Docker packaging to AWS ECR, and GitHub Actions CI/CD deployment onto an AWS EC2 self-hosted runner.",
+      "tech_stack": ["Python", "Jupyter Notebook", "Shell", "Docker", "MongoDB Atlas", "YAML Schema", "Scikit-Learn", "Pandas", "NumPy", "AWS S3", "AWS ECR", "AWS EC2", "AWS IAM", "GitHub Actions"],
+      "reported_metrics": "Portfolio reports an 85% reduction in deployment time across a 6-stage automated pipeline.",
+      "github_url": "https://github.com/sakethlingerker/MLOPS-Project",
+      "live_url": null
+    },
+    {
+      "id": 3,
+      "name": "Smart Feedback Collection & Analysis System",
+      "category": "Full-Stack · NLP",
+      "featured": true,
+      "duration": "September 2025 – November 2025",
+      "role": "Solo Developer",
+      "summary": "Full-stack Python and Flask web platform with SQLAlchemy/SQLite storage, PyJWT + Werkzeug role-based access control, multi-engine NLP sentiment classification (NLTK VADER, TextBlob, Hugging Face Transformers), WordCloud generation, and live Chart.js admin analytics.",
+      "tech_stack": ["Python", "Flask", "Flask-SQLAlchemy", "SQLite", "PyJWT", "Werkzeug", "NLTK VADER", "TextBlob", "Hugging Face Transformers", "Chart.js", "WordCloud", "HTML5", "CSS3", "JavaScript"],
+      "reported_metrics": "Portfolio reports 92% sentiment classification accuracy, 70% reduction in manual review time, and 500+ monthly feedback capacity.",
+      "github_url": "https://github.com/sakethlingerker/Smart-Feedback-Collection-and-Analysis-System",
+      "live_url": null
+    },
+    {
+      "id": 4,
+      "name": "ATS Resume Expert Pro",
+      "category": "Generative AI · NLP",
+      "featured": true,
+      "duration": "January 2025 – February 2025 (~2 months)",
+      "role": "Solo Developer",
+      "summary": "AI resume evaluator parsing PDFs with PyMuPDF (fitz) and querying Google Gemini (models/gemini-flash-latest) to generate ATS compatibility scores, missing keyword gap reports, and HR-style improvement recommendations.",
+      "tech_stack": ["Python", "PyMuPDF (fitz)", "Google Gemini (gemini-flash-latest)", "Streamlit", "Pandas"],
+      "reported_metrics": "Portfolio reports 40% evaluation/shortlisting efficiency improvement across 500+ resumes analyzed.",
+      "github_url": "https://github.com/sakethlingerker/Resume-Tracking",
+      "live_url": "https://resume-tracking-sakethlingerker.streamlit.app/"
+    },
+    {
+      "id": 5,
+      "name": "AI Virtual Interior Designer",
+      "category": "Computer Vision · Generative AI",
+      "featured": false,
+      "duration": "~2 months",
+      "role": "Solo Developer",
+      "summary": "Generative interior design tool built with PyTorch, Stable Diffusion, CUDA GPU acceleration (with CPU fallback), and Streamlit supporting 6 room types, 5 architectural styles, and 30+ combinations with material cost estimates.",
+      "tech_stack": ["Python", "PyTorch", "Stable Diffusion", "CUDA", "Streamlit"],
+      "reported_metrics": "Generates interior visuals in 15–30 seconds per image across 30+ customizable room/style combinations.",
+      "github_url": "https://github.com/sakethlingerker/AI-Driven-Virtual-Interior-Designer",
+      "live_url": null
+    },
+    {
+      "id": 6,
+      "name": "Crop Yield Prediction Model",
+      "category": "Deep Learning · Agriculture",
+      "featured": false,
+      "duration": "~2 months",
+      "role": "Solo Developer",
+      "summary": "TensorFlow/Keras neural network normalized with MinMaxScaler and served via a Flask REST endpoint (/predict) across 22 crop classes from 7 soil and climate inputs (N, P, K, temperature, humidity, soil pH, rainfall).",
+      "tech_stack": ["Python", "TensorFlow", "Keras", "Scikit-Learn (MinMaxScaler)", "Pandas", "NumPy", "Flask", "HTML5", "CSS3", "JavaScript"],
+      "reported_metrics": "Portfolio reports 97% prediction accuracy across 7 soil/weather features and 22 crop classes.",
+      "github_url": "https://github.com/sakethlingerker/Minor-Project",
+      "live_url": null
+    },
+    {
+      "id": 7,
+      "name": "Real-Time Flight Fare Prediction",
+      "category": "Machine Learning · Regression",
+      "featured": false,
+      "duration": "~1.5 months",
+      "role": "Solo Developer",
+      "summary": "Flight ticket fare estimator combining temporal datetime feature engineering and OneHotEncoder route/carrier encoding with Random Forest and XGBoost ensembles serialized via Joblib in a Flask web app.",
+      "tech_stack": ["Python", "Pandas", "Scikit-Learn", "Random Forest", "XGBoost", "OneHotEncoder", "Joblib", "Flask", "HTML5", "CSS3"],
+      "reported_metrics": "Portfolio reports a 96.95% R-squared score on held-out test data.",
+      "github_url": "https://github.com/sakethlingerker/Flight-Price-Prediction",
+      "live_url": null
+    },
+    {
+      "id": 8,
+      "name": "ClearView – Interactive Air Quality Insights",
+      "category": "Data Analytics · Business Intelligence",
+      "featured": false,
+      "duration": "September 2024 – November 2024",
+      "role": "Solo Developer",
+      "summary": "Environmental intelligence platform combining Python ETL and Geopandas normalization with Power BI dashboards and a live Streamlit + Plotly explorer tracking 10+ pollutants across 100+ Indian cities.",
+      "tech_stack": ["Python", "Pandas", "NumPy", "Geopandas", "Power BI", "Streamlit", "Plotly", "Matplotlib"],
+      "reported_metrics": "Tracks 10+ pollutants (PM2.5, PM10, NO2, SO2, CO, O3) across 100+ Indian cities with 95% reported data accuracy.",
+      "github_url": "https://github.com/sakethlingerker/ClearView-Interactive-Air-Quality-Insights",
+      "live_url": "https://air-quality-insight.streamlit.app/"
+    },
+    {
+      "id": 9,
+      "name": "Polyglot AI – Language Detection & Translation",
+      "category": "NLP · Microservices",
+      "featured": false,
+      "duration": "~1 month",
+      "role": "Solo Developer",
+      "summary": "Multilingual text identification and English translation service using Scikit-Learn SGDClassifier + CountVectorizer and deep-translator (GoogleTranslator) across both Flask REST (/detect) and Streamlit interfaces for 10 languages.",
+      "tech_stack": ["Python", "Scikit-Learn (SGDClassifier, CountVectorizer)", "Pandas", "NumPy", "Flask", "Streamlit", "deep-translator"],
+      "reported_metrics": "Portfolio reports 99%+ language classification accuracy with sub-millisecond inference across 10 active languages.",
+      "github_url": "https://github.com/sakethlingerker/Polyglot-AI-Language-Detection-System",
+      "live_url": null
+    },
+    {
+      "id": 10,
+      "name": "Cloudcast Weather App",
+      "category": "Frontend · REST APIs",
+      "featured": false,
+      "duration": "~1 month",
+      "role": "Solo Developer",
+      "summary": "Zero-framework Vanilla ES6+ JavaScript, HTML5, and CSS3 weather web app deployed on GitHub Pages consuming live OpenWeather API telemetry with dynamic glassmorphic themes.",
+      "tech_stack": ["JavaScript (ES6+)", "HTML5", "CSS3", "OpenWeather API", "GitHub Pages"],
+      "reported_metrics": "Mobile-first responsive UI with live OpenWeather API error and latency handling.",
+      "github_url": "https://github.com/sakethlingerker/Cloudcast---Advanced-Weather-Application/",
+      "live_url": "https://sakethlingerker.github.io/Cloudcast---Advanced-Weather-Application/"
+    }
+  ],
+  "certifications": [
+    {
+      "id": 1,
+      "name": "Research Internship Certificate (Multimodal Multi-Video Question and Answering)",
+      "issuer": "IIIT Hyderabad (Speech Lab, LTRC)",
+      "date": "01 December 2024 – 31 May 2025",
+      "details": "6-month research internship certificate signed by Prof. Chiranjeevi Yarra (Assistant Professor, LTRC).",
+      "credential_id": null
+    },
+    {
+      "id": 2,
+      "name": "Certificate of Proficiency — 6-Months AI/ML Training Course",
+      "issuer": "iHub-Data, IIIT Hyderabad",
+      "date": "May 2024 – October 2024",
+      "details": "Signed by Dr. C K Raju and Dr. Monalisa P; QR-verified under name L Saketh.",
+      "credential_id": "QR Verified (L Saketh)"
+    },
+    {
+      "id": 3,
+      "name": "AWS Cloud Practitioner Essentials (Completion Certificate)",
+      "issuer": "Amazon Web Services (AWS Training & Certification)",
+      "date": "16 April 2025",
+      "details": "Course completion covering AWS cloud architecture, IAM security, and EC2/S3 fundamentals (signed by Michelle Vaz).",
+      "credential_id": null
+    },
+    {
+      "id": 4,
+      "name": "Exam Prep Standard Course: AWS Certified AI Practitioner (AIF-C01)",
+      "issuer": "AWS Training and Certification (Skill Builder)",
+      "date": "16 April 2025",
+      "details": "Skill Builder exam-prep course completion certificate covering AWS AI/GenAI concepts (not a proctored AWS certification exam badge).",
+      "credential_id": null
+    },
+    {
+      "id": 5,
+      "name": "Data Analytics Virtual Job Simulation",
+      "issuer": "Deloitte (via Forage)",
+      "date": "11 December 2025",
+      "details": "Virtual job simulation covering Data Analysis and Forensic Technology (signed by Tina McCreery, CHRO, Deloitte).",
+      "credential_id": "Enrolment: RubyKoEwttXCc7pDv | User: ffNQ5dnLojDbCZyqH"
+    },
+    {
+      "id": 6,
+      "name": "GenAI Powered Data Analytics Virtual Job Simulation",
+      "issuer": "Tata Group (via Forage)",
+      "date": "12 December 2025",
+      "details": "Virtual job simulation covering EDA & risk profiling, predicting delinquency with AI, data storytelling, and AI collections strategy.",
+      "credential_id": "Enrolment: 4pc3JgG3CEuqSST9g | User: ffNQ5dnLojDbCZyqH"
+    },
+    {
+      "id": 7,
+      "name": "TCS iON NQT – Cognitive Score Card",
+      "issuer": "TCS iON (Tata Consultancy Services)",
+      "date": "Exam: January 2026 | Issued: 09 February 2026 (2-year validity)",
+      "details": "Overall 91.51% (1647.24 / 1800): Numerical Ability 600.00 / 600 (100%), Verbal 566.92 / 600, Reasoning 480.32 / 600.",
+      "credential_id": "Registration No: 22071644909"
+    },
+    {
+      "id": 8,
+      "name": "TCS iON NPT – GET IT Summative Assessment Score Card",
+      "issuer": "TCS iON (Tata Consultancy Services)",
+      "date": "Completed: 24 January 2026 | Issued: 09 February 2026 | Expires: 09 February 2028",
+      "details": "Overall 89.00% (89 / 100): Part A Knowledge 44 / 50, Part B Application 45 / 50 (signed by Mehul Mehta).",
+      "credential_id": "Certificate ID: 26090211096"
+    },
+    {
+      "id": 9,
+      "name": "Certificate of Proficiency — Graduate Engineer Trainee - IT (TCS iON NPT)",
+      "issuer": "TCS iON (Tata Consultancy Services)",
+      "date": "Completed: 24 January 2026 | Issued: 09 February 2026 | Expires: 09 February 2028",
+      "details": "Companion Graduate Engineer Trainee – IT proficiency certificate signed by Mehul Mehta.",
+      "credential_id": "Certificate ID: 26090211096"
+    },
+    {
+      "id": 10,
+      "name": "TCS iON NPT – English with British Council (Aptis)",
+      "issuer": "TCS iON & British Council",
+      "date": "Issued: 09 February 2026 | Expires: 09 February 2028",
+      "details": "Speaking: Independent (CEFR B1) | Writing: Independent Plus (CEFR B2 and above) (signed by Mehul Mehta & Prof. Barry O'Sullivan OBE).",
+      "credential_id": "Certificate ID: 26090211144"
+    }
+  ],
+  "leadership": [
+    {
+      "role": "Technical & Main Coordinator — College Fest",
+      "organization": "JNTUH College of Engineering, Manthani",
+      "duration": "2024 – 2025",
+      "impact": "Led a 15-member student team managing technical infrastructure, coding contests, and workshops for 400+ participants."
+    },
+    {
+      "role": "Coding Club Mentor",
+      "organization": "JNTUH College of Engineering, Manthani",
+      "duration": "2023 – 2025",
+      "impact": "Conducted peer coding workshops and debugging sessions mentoring 50+ students in programming fundamentals and problem solving."
+    }
+  ],
+  "strict_boundaries": [
+    "No peer-reviewed journal/conference publications, patents, hackathon prizes, or upstream open-source maintainer PRs are claimed.",
+    "TCS iON Job Achiever Programme was a readiness training and assessment curriculum, not corporate employment.",
+    "Deloitte and Tata Group credentials on Forage are virtual job simulations, not paid corporate internships.",
+    "AWS credentials are course completion certificates, not proctored AWS Certified exam badges.",
+    "Expected CTC, notice period, earliest joining date, relocation preferences, and B.Tech semester course codes are not specified in the portfolio."
+  ]
+}

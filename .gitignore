@@ -1,0 +1,7 @@
+venv/
+.env
+__pycache__/
+*.pyc
+audit_report*.md
+test_*.html
+index_snippet.html
