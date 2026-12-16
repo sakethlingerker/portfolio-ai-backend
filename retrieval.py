@@ -255,6 +255,168 @@ class PortfolioKnowledgeEngine:
             for feat, count in df.items()
         }
         self.doc_vectors = [self._to_tfidf(feats) for feats in self.doc_features]
+        self.project_stage_sections = self._parse_project_sections(md_text)
+
+    @staticmethod
+    def _normalize_stage_label(text: str) -> str:
+        return " ".join(re.findall(r"[a-z0-9]+", (text or "").lower()))
+
+    _STAGE_TITLE_ALIASES: dict[int, dict[str, int]] = {
+        1: {
+            "document ingestion parsing": 1,
+            "pdf upload pymupdf ingestion": 1,
+            "recursive semantic chunking": 2,
+            "table to markdown recursive semantic chunking": 2,
+            "dual vector indexing": 3,
+            "faiss chromadb vector indexing": 3,
+            "similarity retrieval context injection": 4,
+            "similarity retrieval intent routing": 4,
+            "similarity retriever context injector": 4,
+            "llm inference generation": 5,
+            "llm synthesis": 5,
+            "groq llama 3 3 70b llm generator": 5,
+            "grounded output citation verification": 6,
+            "grounded verification ui": 6,
+        },
+        2: {
+            "cloud data ingestion": 1,
+            "mongodb atlas cloud data ingestion": 1,
+            "schema driven data validation": 2,
+            "schema driven validation": 2,
+            "config driven schema data validation": 2,
+            "feature transformation": 3,
+            "feature engineering data transformation": 3,
+            "model training evaluation": 4,
+            "model training s3 benchmark promotion": 4,
+            "model training s3 benchmark evaluation": 4,
+            "docker containerization": 5,
+            "docker container build aws ecr push": 5,
+            "automated ci cd deployment": 6,
+            "github actions ci cd to aws ec2 runner": 6,
+        },
+        4: {
+            "digital pdf resume extraction": 1,
+            "multi format pdf resume extraction": 1,
+            "pdf extraction": 1,
+            "pdf resume ingestion pymupdf parsing": 1,
+        },
+        8: {
+            "public interactive exploration web ui": 6,
+            "streamlit public interactive exploration ui": 6,
+        },
+    }
+
+    def _parse_project_sections(self, md_text: str) -> dict[int, dict]:
+        """Indexes per-project architecture sections from detailed_knowledge.md without cross-project bleed."""
+        sections: dict[int, dict] = {}
+        current_h1 = ""
+        current_h2 = ""
+        h2_blocks: list[tuple[str, str, list[str]]] = []
+        current_lines: list[str] = []
+
+        for raw_line in md_text.splitlines():
+            if raw_line.startswith("# ") and not raw_line.startswith("## "):
+                if current_h2:
+                    h2_blocks.append((current_h1, current_h2, current_lines))
+                    current_h2 = ""
+                    current_lines = []
+                current_h1 = raw_line[2:].strip()
+            elif raw_line.startswith("## "):
+                if current_h2:
+                    h2_blocks.append((current_h1, current_h2, current_lines))
+                current_h2 = raw_line[3:].strip()
+                current_lines = []
+            elif current_h2:
+                current_lines.append(raw_line)
+
+        if current_h2:
+            h2_blocks.append((current_h1, current_h2, current_lines))
+
+        combined_prefixes = [
+            (6, "crop yield"),
+            (7, "real-time flight fare"),
+            (8, "clearview"),
+            (9, "polyglot ai"),
+            (10, "cloudcast weather"),
+        ]
+        proj_names_by_id = {p["id"]: p["name"] for p in self.facts.get("projects", [])}
+
+        for h1, h2, lines in h2_blocks:
+            if "project technical architectures" not in h1.lower():
+                continue
+            header = f"{h1} > {h2}"
+            h2_low = h2.lower()
+
+            if "crop yield prediction, flight fare" in h2_low:
+                cur_pid: int | None = None
+                for line in lines:
+                    stripped = line.strip()
+                    if not stripped:
+                        continue
+                    if line.startswith("- "):
+                        cur_pid = None
+                        low = stripped.lower()
+                        for pid, prefix in combined_prefixes:
+                            if prefix in low:
+                                cur_pid = pid
+                                proj_label = proj_names_by_id.get(pid, h2)
+                                sections[pid] = {
+                                    "header": f"{h1} > {proj_label}",
+                                    "summary_lines": [stripped],
+                                    "stage_entries": [],
+                                    "downstream_lines": [],
+                                }
+                                break
+                    elif cur_pid is not None and stripped.startswith("- "):
+                        m_stage = re.search(r"\*\*stage\s*0*(\d+)\s*[—–:\-]\s*([^*:]+)", stripped, flags=re.IGNORECASE)
+                        if m_stage:
+                            sections[cur_pid]["stage_entries"].append({
+                                "num": int(m_stage.group(1)),
+                                "label": m_stage.group(2).strip(),
+                                "line": stripped,
+                            })
+                continue
+
+            proj = self.validate_project_reference(project_title=re.split(r"\s+[—–-]\s+", h2)[0])
+            if not proj:
+                continue
+            pid = proj["id"]
+            entry: dict = {
+                "header": header,
+                "summary_lines": [],
+                "stage_entries": [],
+                "downstream_lines": [],
+            }
+            for line in lines:
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                m_num = re.match(r"^(\d+)\.\s+(.+)$", stripped)
+                if m_num:
+                    body = m_num.group(2).strip()
+                    label = body.split(":", 1)[0].strip() if ":" in body else body
+                    entry["stage_entries"].append({
+                        "num": int(m_num.group(1)),
+                        "label": label,
+                        "line": stripped,
+                    })
+                    continue
+                m_ats_stage = re.match(r"^-\s*\*\*Stage\s*0*(\d+)\s*[—–:\-]\s*([^*:]+)", stripped, flags=re.IGNORECASE)
+                if m_ats_stage:
+                    entry["stage_entries"].append({
+                        "num": int(m_ats_stage.group(1)),
+                        "label": m_ats_stage.group(2).strip(),
+                        "line": stripped,
+                    })
+                    continue
+                if stripped.lower().startswith("- **downstream stages"):
+                    entry["downstream_lines"].append(stripped)
+                    continue
+                entry["summary_lines"].append(stripped)
+
+            sections[pid] = entry
+
+        return sections
 
     def _to_tfidf(self, feats: list[str]) -> dict[str, float]:
         counts = Counter(feats)
@@ -408,71 +570,113 @@ class PortfolioKnowledgeEngine:
 
         return selected, top_score
 
+    def _resolve_stage_number(
+        self,
+        pid: int,
+        stage_title: str,
+        stage_index: int | None = None,
+    ) -> int | None:
+        """Resolves 1-based stage number from explicit stage label, title aliases, or 0-based stage_index."""
+        clean_title = (stage_title or "").strip()
+        m_explicit = re.search(r"\bstage\s*0*(\d+)\b", clean_title.lower())
+        if m_explicit:
+            return int(m_explicit.group(1))
+
+        m_bracket = re.match(r"^\[\s*0*(\d+)\s*\]", clean_title)
+        if m_bracket:
+            return int(m_bracket.group(1))
+
+        norm_title = self._normalize_stage_label(clean_title)
+        alias_map = self._STAGE_TITLE_ALIASES.get(pid, {})
+        if norm_title in alias_map:
+            return alias_map[norm_title]
+
+        if stage_index is not None and stage_index >= 0:
+            # Frontend ChatContext.stage_index is 0-based (0 -> Stage 01)
+            return stage_index + 1
+
+        return None
+
     def _search_stage_targeted(
         self,
         project_name: str,
         stage_title: str,
         stage_index: int | None = None,
     ) -> list[str] | None:
-        """Extracts stage-specific Markdown lines for a validated project without dumping downstream stages."""
-        proj_prefix = re.split(r"\s+[–-]\s+", project_name)[0].lower()
-        proj_docs = [
-            d for d in self.docs
-            if proj_prefix in " ".join(d.metadata.values()).lower()
-            or proj_prefix in d.page_content.lower()
-        ]
-        if not proj_docs:
+        """Extracts stage-specific Markdown evidence for a validated project without cross-stage/project leakage."""
+        proj = self.validate_project_reference(project_title=project_name)
+        if not proj:
             return None
 
-        title_tokens = [
-            t for t in re.findall(r"[a-z0-9]+", stage_title.lower())
-            if t not in {"stage", "step", "01", "02", "03", "04", "05", "06", "1", "2", "3", "4", "5", "6"} and len(t) >= 3
+        pid = proj["id"]
+        section = self.project_stage_sections.get(pid)
+        if not section:
+            return None
+
+        target_num = self._resolve_stage_number(pid, stage_title, stage_index)
+        clean_title = (stage_title or "").strip()
+        stage_desc = (
+            f"Stage {target_num:02d} ({clean_title})"
+            if (target_num is not None and clean_title and f"{target_num}" not in clean_title)
+            else (clean_title or (f"Stage {target_num:02d}" if target_num is not None else "this stage"))
+        )
+
+        # ATS Resume Expert Pro: keep Stage 01 strictly isolated from downstream Gemini caching
+        if pid == 4:
+            if target_num == 1:
+                for st in section["stage_entries"]:
+                    if st["num"] == 1:
+                        return [f"[{section['header']}]\n{st['line']}"]
+            high_level = [*section["summary_lines"], *section["downstream_lines"]]
+            hl_block = "\n".join(high_level) if high_level else "No high-level downstream notes available."
+            return [
+                f"[{project_name} — {stage_desc}]\n"
+                f"Stage Documentation Status: Dedicated stage-by-stage specification for {stage_desc} is not individually documented in technical records.\n"
+                f"Supported High-Level Project Context (downstream overview only — not isolated to {stage_desc}):\n"
+                f"{hl_block}"
+            ]
+
+        # Exact stage match within projects that document per-stage entries (P1, P2, P8 Stage 06)
+        if section["stage_entries"]:
+            matched_entry = None
+            if target_num is not None:
+                matched_entry = next((st for st in section["stage_entries"] if st["num"] == target_num), None)
+            if matched_entry is None and clean_title:
+                title_tokens = [
+                    t for t in re.findall(r"[a-z0-9]+", clean_title.lower())
+                    if t not in {"stage", "step", "01", "02", "03", "04", "05", "06", "1", "2", "3", "4", "5", "6"}
+                    and len(t) >= 3
+                ]
+                best_overlap = 0
+                for st in section["stage_entries"]:
+                    st_low = st["label"].lower()
+                    overlap = sum(1 for t in title_tokens if t in st_low)
+                    if title_tokens and overlap >= max(1, (len(title_tokens) + 1) // 2) and overlap > best_overlap:
+                        best_overlap = overlap
+                        matched_entry = st
+            if matched_entry is not None:
+                return [f"[{section['header']}]\n{matched_entry['line']}"]
+
+        # Undocumented stage: refuse blind full-section dump as stage-specific evidence;
+        # provide supported high-level project context with explicit missing-details acknowledgment.
+        high_level_lines = [
+            line for line in section["summary_lines"]
+            if not line.lower().startswith("key engineering lesson:")
+            and not line.lower().startswith("key challenges solved:")
         ]
-        stage_num = stage_index
-        if stage_num is None:
-            m_num = re.search(r"\bstage\s*0*(\d+)\b", stage_title.lower())
-            if m_num:
-                stage_num = int(m_num.group(1))
-
-        matched_blocks: list[str] = []
-        for doc in proj_docs:
-            header = " > ".join(doc.metadata.values())
-            lines = doc.page_content.splitlines()
-            is_combined_section = proj_prefix not in header.lower()
-
-            kept_lines: list[str] = []
-            in_target_proj = not is_combined_section
-            for line in lines:
-                stripped = line.strip()
-                if not stripped:
-                    continue
-                if is_combined_section and stripped.startswith("- ") and not line.startswith("  "):
-                    in_target_proj = proj_prefix in stripped.lower()
-                    if in_target_proj:
-                        kept_lines.append(line)
-                    continue
-                if not in_target_proj:
-                    continue
-
-                low = stripped.lower()
-                num_match = False
-                if stage_num is not None:
-                    num_match = bool(
-                        re.search(rf"(?:^|\*\*)\s*stage\s*0*{stage_num}\b", low)
-                        or re.match(rf"^{stage_num}\.\s+", low)
-                    )
-                title_match = bool(title_tokens) and sum(1 for t in title_tokens if t in low) >= max(1, len(title_tokens) // 2 + len(title_tokens) % 2)
-                if num_match or title_match:
-                    kept_lines.append(line)
-
-            if kept_lines:
-                # For combined section, only count as matched if a stage line beyond the project header matched
-                if not is_combined_section or len(kept_lines) > 1 or any("stage" in l.lower() for l in kept_lines):
-                    matched_blocks.append(f"[{header}]\n" + "\n".join(kept_lines))
-
-        if matched_blocks:
-            return matched_blocks
-        return [f"[{project_name}]\nNo detailed documentation for '{stage_title}' is present in technical records."]
+        hl_text = "\n".join(high_level_lines) if high_level_lines else ""
+        if hl_text:
+            return [
+                f"[{project_name} — {stage_desc}]\n"
+                f"Stage Documentation Status: Dedicated stage-level documentation for {stage_desc} is not available in backend technical records "
+                f"(stage-specific inputs, outputs, and implementation details are undocumented).\n"
+                f"Supported High-Level Project Context (project-level overview only — not stage-specific):\n"
+                f"{hl_text}"
+            ]
+        return [
+            f"[{project_name} — {stage_desc}]\n"
+            f"Stage Documentation Status: Dedicated stage-level documentation for {stage_desc} is not available in backend technical records."
+        ]
 
     def _public_contact(self, query: str) -> dict:
         """Excludes phone number from LLM context unless explicitly requested."""
@@ -523,7 +727,7 @@ class PortfolioKnowledgeEngine:
             certs = self.facts["certifications"]
             if cert_ids:
                 certs = [c for c in certs if c["id"] in cert_ids]
-            lines = [f"Verified Credentials & Scores ({len(certs)} shown):"]
+            lines = [f"Documented Credentials & Scores ({len(certs)} shown):"]
             for c in certs:
                 lines.append(f"{c['id']}. {c['name']} — {c['issuer']} ({c['date']}): {c['details']}")
             lines.append("\nStrict Boundaries:\n- " + "\n- ".join(self.facts["strict_boundaries"]))

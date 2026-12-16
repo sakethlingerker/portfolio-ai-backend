@@ -848,3 +848,141 @@ def test_permanent_4xx_no_fallback_vs_transient_retry():
     )
     assert chain_ise.invoke([]).content == "backup"
     assert len(fallback_calls) == 2
+
+
+# ---------------------------------------------------------------------------
+# 7. Architecture-stage inventory, 0-based stage_index, aliases & isolation
+# ---------------------------------------------------------------------------
+_STAGE_INVENTORY = json.loads((ROOT_DIR / "tests" / "stage_inventory_fixture.json").read_text(encoding="utf-8"))
+_ALL_STAGE_CASES = [
+    (proj["project_id"], proj["project_name"], st["stage_index"], st["stage_title"])
+    for proj in _STAGE_INVENTORY
+    for st in proj["stages"]
+]
+
+_DOCUMENTED_EXACT_STAGES = {
+    (1, 0): ("1. Document Ingestion & Parsing", ("2. Recursive Semantic Chunking", "4. Similarity Retrieval", "5. LLM Synthesis")),
+    (1, 1): ("2. Recursive Semantic Chunking", ("1. Document Ingestion", "3. Dual Vector Indexing")),
+    (1, 2): ("3. Dual Vector Indexing", ("2. Recursive Semantic Chunking", "4. Similarity Retrieval")),
+    (1, 3): ("4. Similarity Retrieval & Intent Routing", ("3. Dual Vector Indexing", "5. LLM Synthesis")),
+    (1, 4): ("5. LLM Synthesis", ("4. Similarity Retrieval", "6. Grounded Verification UI")),
+    (1, 5): ("6. Grounded Verification UI", ("5. LLM Synthesis", "4. Similarity Retrieval")),
+    (2, 0): ("1. Cloud Data Ingestion", ("2. Schema-Driven Validation", "6. Automated CI/CD")),
+    (2, 1): ("2. Schema-Driven Validation", ("1. Cloud Data Ingestion", "3. Feature Transformation")),
+    (2, 2): ("3. Feature Transformation", ("2. Schema-Driven Validation", "4. Model Training")),
+    (2, 3): ("4. Model Training & S3 Benchmark Promotion", ("3. Feature Transformation", "5. Docker Containerization")),
+    (2, 4): ("5. Docker Containerization", ("4. Model Training", "6. Automated CI/CD")),
+    (2, 5): ("6. Automated CI/CD Deployment", ("5. Docker Containerization", "4. Model Training")),
+    (4, 0): ("Stage 01 — PDF Extraction", ("@st.cache_data", "Downstream Stages")),
+    (8, 5): ("Stage 06 — Public Interactive Exploration Web UI", ("Crop Yield Prediction Model", "Real-Time Flight Fare Prediction")),
+}
+
+_PROJECT_ISOLATION_FORBIDDEN = {
+    1: ("Vehicle Insurance MLOps", "ATS Resume Expert", "Crop Yield"),
+    2: ("Enterprise-Ready RAG", "ATS Resume Expert", "ClearView"),
+    3: ("Enterprise-Ready RAG", "ATS Resume Expert", "Crop Yield"),
+    4: ("Enterprise-Ready RAG", "Vehicle Insurance MLOps", "ClearView"),
+    5: ("Enterprise-Ready RAG", "Smart Feedback", "Crop Yield"),
+    6: ("Real-Time Flight Fare", "ClearView", "Polyglot AI", "Cloudcast Weather"),
+    7: ("Crop Yield Prediction", "ClearView", "Polyglot AI", "Cloudcast Weather"),
+    8: ("Crop Yield Prediction", "Real-Time Flight Fare", "Polyglot AI", "Cloudcast Weather"),
+    9: ("Crop Yield Prediction", "Real-Time Flight Fare", "ClearView", "Cloudcast Weather"),
+    10: ("Crop Yield Prediction", "Real-Time Flight Fare", "ClearView", "Polyglot AI"),
+}
+
+
+@pytest.mark.parametrize("project_id,project_name,stage_index,stage_title", _ALL_STAGE_CASES)
+def test_complete_10_project_stage_inventory_retrieval(
+    service, project_id, project_name, stage_index, stage_title
+):
+    chunks, score = service.kb.search_markdown(
+        f"{project_name} {stage_title}",
+        stage_filter=(project_name, stage_title, stage_index),
+    )
+    assert score == 1.0
+    assert len(chunks) == 1
+    evidence = chunks[0]
+
+    for forbidden_proj in _PROJECT_ISOLATION_FORBIDDEN[project_id]:
+        assert forbidden_proj not in evidence
+
+    spec = _DOCUMENTED_EXACT_STAGES.get((project_id, stage_index))
+    if spec is not None:
+        expected_marker, forbidden_markers = spec
+        assert expected_marker in evidence
+        assert "Stage Documentation Status:" not in evidence
+        for bad in forbidden_markers:
+            assert bad not in evidence
+    else:
+        assert "Stage Documentation Status:" in evidence
+        assert "Supported High-Level Project Context" in evidence
+        assert "not stage-specific" in evidence.lower() or "not isolated to" in evidence.lower()
+
+
+@pytest.mark.parametrize(
+    "project_name,stage_title,expected_marker,forbidden_marker",
+    [
+        ("Enterprise-Ready RAG Agent", "Similarity Retrieval & Context Injection", "4. Similarity Retrieval & Intent Routing", "3. Dual Vector Indexing"),
+        ("Enterprise-Ready RAG Agent", "LLM Inference & Generation", "5. LLM Synthesis", "4. Similarity Retrieval"),
+        ("Enterprise-Ready RAG Agent", "Grounded Output & Citation Verification", "6. Grounded Verification UI", "5. LLM Synthesis"),
+        ("Vehicle Insurance MLOps Pipeline", "Model Training & Evaluation", "4. Model Training & S3 Benchmark Promotion", "3. Feature Transformation"),
+        ("ATS Resume Expert Pro", "Digital PDF Resume Extraction", "Stage 01 — PDF Extraction", "cache_data"),
+        ("ClearView – Interactive Air Quality Insights", "Public Interactive Exploration Web UI", "Stage 06 — Public Interactive Exploration Web UI", "Flight Fare"),
+    ],
+)
+def test_stage_title_aliases_resolve_without_stage_index(
+    service, project_name, stage_title, expected_marker, forbidden_marker
+):
+    chunks, _ = service.kb.search_markdown(
+        f"{project_name} {stage_title}",
+        stage_filter=(project_name, stage_title, None),
+    )
+    evidence = "\n".join(chunks)
+    assert expected_marker in evidence
+    assert forbidden_marker not in evidence
+
+
+def test_stage_context_end_to_end_prompt_scoping_and_no_blanket_assurances(service):
+    # 1. Enterprise RAG Stage 05 (0-based stage_index=4) routes stage 5 evidence into LLM prompt
+    service.answer_with_meta(
+        "rag-s5",
+        "Explain this stage",
+        context={
+            "page": "projects",
+            "project_id": "1",
+            "project_title": "Enterprise-Ready RAG Agent",
+            "stage_index": 4,
+            "stage_title": "LLM Inference & Generation",
+        },
+    )
+    prompt_s5 = service.llm.calls[-1][-1].content
+    assert "5. LLM Synthesis:" in prompt_s5
+    assert "4. Similarity Retrieval & Intent Routing" not in prompt_s5
+    assert "Stage 05, 0-based index 4" in prompt_s5
+    assert "Verified Portfolio Context:" not in prompt_s5
+    assert "Portfolio Knowledge Context:" in prompt_s5
+
+    # 2. Crop Yield Stage 06 (0-based stage_index=5) surfaces missing stage doc notice + high-level summary
+    service.answer_with_meta(
+        "crop-s6",
+        "Explain Stage 06 of Crop Yield Prediction Model",
+        context={
+            "page": "projects",
+            "project_id": "6",
+            "project_title": "Crop Yield Prediction Model",
+            "stage_index": 5,
+            "stage_title": "Crop Advisory Web Interface",
+        },
+    )
+    prompt_crop = service.llm.calls[-1][-1].content
+    assert "Dedicated stage-level documentation for Stage 06 (Crop Advisory Web Interface) is not available" in prompt_crop
+    assert "22-class crop classification" in prompt_crop
+    assert "Real-Time Flight Fare" not in prompt_crop
+
+    # 3. Deterministic paths & system prompt avoid blanket verification claims
+    sys_msg = service.llm.calls[-1][0].content.lower()
+    assert "never append blanket trust, source-confirmation, or verification assurances" in sys_msg
+    certs_reply, _ = service.answer("cert-no-blanket", "list all his certifications")
+    assert "Verified Certifications" not in certs_reply
+    rec_reply, _ = service.answer("rec-no-blanket", "what is his availability and TCS status?")
+    assert "*(verified " not in rec_reply

@@ -1,0 +1,302 @@
+[
+  {
+    "project_id": 1,
+    "project_name": "Enterprise-Ready RAG Agent",
+    "stages": [
+      {
+        "stage_index": 0,
+        "stage_title": "Document Ingestion & Parsing"
+      },
+      {
+        "stage_index": 1,
+        "stage_title": "Recursive Semantic Chunking"
+      },
+      {
+        "stage_index": 2,
+        "stage_title": "Dual Vector Indexing"
+      },
+      {
+        "stage_index": 3,
+        "stage_title": "Similarity Retrieval & Context Injection"
+      },
+      {
+        "stage_index": 4,
+        "stage_title": "LLM Inference & Generation"
+      },
+      {
+        "stage_index": 5,
+        "stage_title": "Grounded Output & Citation Verification"
+      }
+    ]
+  },
+  {
+    "project_id": 2,
+    "project_name": "Vehicle Insurance MLOps Pipeline",
+    "stages": [
+      {
+        "stage_index": 0,
+        "stage_title": "Cloud Data Ingestion"
+      },
+      {
+        "stage_index": 1,
+        "stage_title": "Schema-Driven Data Validation"
+      },
+      {
+        "stage_index": 2,
+        "stage_title": "Feature Transformation"
+      },
+      {
+        "stage_index": 3,
+        "stage_title": "Model Training & Evaluation"
+      },
+      {
+        "stage_index": 4,
+        "stage_title": "Docker Containerization"
+      },
+      {
+        "stage_index": 5,
+        "stage_title": "Automated CI/CD Deployment"
+      }
+    ]
+  },
+  {
+    "project_id": 3,
+    "project_name": "Smart Feedback Collection & Analysis System",
+    "stages": [
+      {
+        "stage_index": 0,
+        "stage_title": "User Feedback Ingestion & Form Capture"
+      },
+      {
+        "stage_index": 1,
+        "stage_title": "Flask REST API & SQLAlchemy/SQLite Storage"
+      },
+      {
+        "stage_index": 2,
+        "stage_title": "JWT Security & bcrypt RBAC Layer"
+      },
+      {
+        "stage_index": 3,
+        "stage_title": "Multi-Engine Sentiment & Emotion Pipeline"
+      },
+      {
+        "stage_index": 4,
+        "stage_title": "WordCloud & Aggregation Analytics Engine"
+      },
+      {
+        "stage_index": 5,
+        "stage_title": "30s Auto-Refresh Dashboard & Exports"
+      }
+    ]
+  },
+  {
+    "project_id": 4,
+    "project_name": "ATS Resume Expert Pro",
+    "stages": [
+      {
+        "stage_index": 0,
+        "stage_title": "Digital PDF Resume Extraction"
+      },
+      {
+        "stage_index": 1,
+        "stage_title": "Job Description Analysis & Target Extraction"
+      },
+      {
+        "stage_index": 2,
+        "stage_title": "Semantic Keyword Gap Analysis"
+      },
+      {
+        "stage_index": 3,
+        "stage_title": "Structured Prompt Formulation"
+      },
+      {
+        "stage_index": 4,
+        "stage_title": "LLM Semantic Evaluation & Scoring"
+      },
+      {
+        "stage_index": 5,
+        "stage_title": "Interactive Report & Improvement Engine"
+      }
+    ]
+  },
+  {
+    "project_id": 5,
+    "project_name": "AI Virtual Interior Designer",
+    "stages": [
+      {
+        "stage_index": 0,
+        "stage_title": "Design Parameter & Constraint Ingestion"
+      },
+      {
+        "stage_index": 1,
+        "stage_title": "Prompt Engineering & Style Synthesis"
+      },
+      {
+        "stage_index": 2,
+        "stage_title": "GPU-Accelerated Diffusion Inference"
+      },
+      {
+        "stage_index": 3,
+        "stage_title": "Hardware Optimization & CPU Fallback"
+      },
+      {
+        "stage_index": 4,
+        "stage_title": "Material Cost Calculation Engine"
+      },
+      {
+        "stage_index": 5,
+        "stage_title": "Procurement Integration & Design Showcase"
+      }
+    ]
+  },
+  {
+    "project_id": 6,
+    "project_name": "Crop Yield Prediction Model",
+    "stages": [
+      {
+        "stage_index": 0,
+        "stage_title": "Agricultural Data Ingestion"
+      },
+      {
+        "stage_index": 1,
+        "stage_title": "Multivariate Cleaning & Preprocessing"
+      },
+      {
+        "stage_index": 2,
+        "stage_title": "Feature Scaling & Pipeline Assembly"
+      },
+      {
+        "stage_index": 3,
+        "stage_title": "22-Class Neural Network Training"
+      },
+      {
+        "stage_index": 4,
+        "stage_title": "Flask /predict REST API Endpoint"
+      },
+      {
+        "stage_index": 5,
+        "stage_title": "Crop Advisory Web Interface"
+      }
+    ]
+  },
+  {
+    "project_id": 7,
+    "project_name": "Real-Time Flight Fare Prediction",
+    "stages": [
+      {
+        "stage_index": 0,
+        "stage_title": "Flight Telemetry Data Ingestion"
+      },
+      {
+        "stage_index": 1,
+        "stage_title": "Temporal Datetime Feature Engineering"
+      },
+      {
+        "stage_index": 2,
+        "stage_title": "Categorical Encoding & Pipeline Assembly"
+      },
+      {
+        "stage_index": 3,
+        "stage_title": "Ensemble Model Training & Hyperparameter Tuning"
+      },
+      {
+        "stage_index": 4,
+        "stage_title": "Model Artifact Serialization"
+      },
+      {
+        "stage_index": 5,
+        "stage_title": "Real-Time Price Prediction Web Service"
+      }
+    ]
+  },
+  {
+    "project_id": 8,
+    "project_name": "ClearView – Interactive Air Quality Insights",
+    "stages": [
+      {
+        "stage_index": 0,
+        "stage_title": "Environmental Telemetry Ingestion"
+      },
+      {
+        "stage_index": 1,
+        "stage_title": "Data Cleansing & Unit Normalization"
+      },
+      {
+        "stage_index": 2,
+        "stage_title": "Multi-Pollutant Metric Extraction"
+      },
+      {
+        "stage_index": 3,
+        "stage_title": "Geographic Aggregation & Trend Pipeline"
+      },
+      {
+        "stage_index": 4,
+        "stage_title": "Enterprise BI Executive Dashboard"
+      },
+      {
+        "stage_index": 5,
+        "stage_title": "Public Interactive Exploration Web UI"
+      }
+    ]
+  },
+  {
+    "project_id": 9,
+    "project_name": "Polyglot AI – Language Detection & Translation",
+    "stages": [
+      {
+        "stage_index": 0,
+        "stage_title": "Multilingual Corpus Ingestion"
+      },
+      {
+        "stage_index": 1,
+        "stage_title": "Text Normalization & Cleansing"
+      },
+      {
+        "stage_index": 2,
+        "stage_title": "Character N-Gram & TF-IDF Extraction"
+      },
+      {
+        "stage_index": 3,
+        "stage_title": "Linear SVM Classifier Optimization"
+      },
+      {
+        "stage_index": 4,
+        "stage_title": "Cross-Lingual Evaluation & Benchmark"
+      },
+      {
+        "stage_index": 5,
+        "stage_title": "REST API Gateway Deployment"
+      }
+    ]
+  },
+  {
+    "project_id": 10,
+    "project_name": "Cloudcast Weather App",
+    "stages": [
+      {
+        "stage_index": 0,
+        "stage_title": "User Location & Search Input Capture"
+      },
+      {
+        "stage_index": 1,
+        "stage_title": "Asynchronous Weather API Dispatch"
+      },
+      {
+        "stage_index": 2,
+        "stage_title": "Telemetry Parsing & Metric Extraction"
+      },
+      {
+        "stage_index": 3,
+        "stage_title": "Dynamic Glassmorphic Theme Engine"
+      },
+      {
+        "stage_index": 4,
+        "stage_title": "Responsive Forecast DOM Rendering"
+      },
+      {
+        "stage_index": 5,
+        "stage_title": "Static Edge Deployment & Caching"
+      }
+    ]
+  }
+]
