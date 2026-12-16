@@ -60,7 +60,10 @@ Built with Python and Flask (SQLAlchemy with SQLite), the system implements role
 
 ## ATS Resume Expert Pro — Architecture & Decisions
 
-Built in Python and Streamlit, ATS Resume Expert Pro separates Stage 01 PDF extraction from downstream AI evaluation: Stage 01 parses digital PDF resumes using PyMuPDF (`fitz`) (without scanned-PDF OCR support), and downstream stages compare the extracted text against pasted job descriptions using Google Gemini (`models/gemini-flash-latest` via `google-generativeai` with `@st.cache_data` retry caching) to output ATS compatibility scores, missing keyword gap reports, and HR-style bullet improvements.
+Built in Python and Streamlit, ATS Resume Expert Pro cleanly separates Stage 01 PDF extraction from downstream AI evaluation:
+
+- **Stage 01 — PDF Extraction:** Accepts uploaded digital PDF resume files and extracts clean plain-text content preserving layout structure using `PyMuPDF` (`fitz`). Scanned-PDF OCR support is explicitly excluded (no OCR pipeline). Stage 01 does not perform Gemini API caching.
+- **Downstream Stages — JD Matching & Gemini Evaluation:** Compares the extracted resume text against pasted job descriptions and calls Google Gemini (`models/gemini-flash-latest` via `google-generativeai`, using Streamlit `@st.cache_data` retry caching on downstream Gemini API responses) to output ATS compatibility scores, missing keyword gap reports, and HR-style bullet improvements.
 
 ## AI Virtual Interior Designer — Architecture & Decisions
 
@@ -71,5 +74,6 @@ Built with PyTorch, Stable Diffusion, CUDA GPU acceleration (with automatic CPU 
 - Crop Yield Prediction Model (Minor-Project): Preserving the portfolio title "Crop Yield Prediction Model", the documented TensorFlow/Keras neural network performs 22-class crop classification/recommendation (rather than numerical yield tonnage regression) from 7 normalized soil and climate inputs (N, P, K, temperature, humidity, soil pH, rainfall) using Scikit-Learn MinMaxScaler and a Flask `/predict` endpoint.
 - Real-Time Flight Fare Prediction: Engineers temporal datetime features (journey day/month, departure/arrival hour & minute, duration, stops) plus OneHotEncoder carrier/route features trained on Random Forest and XGBoost ensembles (96.95% test R-squared), serialized with Joblib for Flask inference.
 - ClearView – Interactive Air Quality Insights (`github.com/sakethlingerker/ClearView-Interactive-Air-Quality-Insights`, live demo `https://air-quality-insight.streamlit.app/`): Cleans and normalizes multi-station pollutant telemetry (10+ pollutants across 100+ Indian cities) using Python, Pandas, NumPy, and Geopandas into Power BI dashboards and a Streamlit + Plotly + Matplotlib explorer.
+  - **Stage 06 — Public Interactive Exploration Web UI:** Provides the public Streamlit + Plotly + Matplotlib explorer hosted on Streamlit Sharing (`https://air-quality-insight.streamlit.app/`) tracking 10+ pollutants across 100+ Indian cities. Granular Stage 06 export (CSV/PNG), caching, and response-latency specifications are undocumented in verified backend records.
 - Polyglot AI: Trains a Scikit-Learn SGDClassifier + CountVectorizer on Language_Detection.csv alongside deep-translator (GoogleTranslator) in Flask (/detect) and Streamlit across 10 languages (English, Portuguese, French, Spanish, German, Danish, Italian, Turkish, Arabic, Russian).
 - Cloudcast Weather App: Pure Vanilla ES6+ JavaScript, HTML5, and CSS3 weather app on GitHub Pages using async fetch() against the OpenWeather API with error handling and dynamic glassmorphic CSS custom properties.

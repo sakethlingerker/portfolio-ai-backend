@@ -4,8 +4,9 @@ from pathlib import Path
 import re
 import threading
 import time
+import uuid
 from dotenv import load_dotenv
-from groq import APIConnectionError, APIStatusError, APITimeoutError, RateLimitError
+from groq import APIConnectionError, APITimeoutError, InternalServerError, RateLimitError
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
 from prompts import SYSTEM_PROMPT
@@ -17,7 +18,7 @@ TRANSIENT_LLM_ERRORS = (
     RateLimitError,
     APIConnectionError,
     APITimeoutError,
-    APIStatusError,
+    InternalServerError,
     TimeoutError,
 )
 
@@ -40,25 +41,66 @@ _ANAPHORA_TOKENS = {
     "one", "ones", "former", "latter",
 }
 
+_CODE_SPAN_RE = re.compile(r"(```[\s\S]*?```|`[^`\n]+`)")
 
-def clean_typography(text: str) -> str:
-    """Strips reasoning/HTML tags, fixes malformed Label*: emphasis, and normalizes typography."""
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
-    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"</?div[^>]*>", "", text, flags=re.IGNORECASE)
-    text = text.replace("\u2010", "-").replace("\u2011", "-").replace("\u2012", "-")
-    text = text.replace("\u202f", " ").replace("\u00a0", " ")
-    text = re.sub(r"<(https?://[^>]+)>", r"\1", text)
+_TECH_REASONING_TOKENS = {
+    "why", "how", "explain", "describe", "tradeoff", "tradeoffs", "trade",
+    "architecture", "architectural", "bottleneck", "bottlenecks", "pros", "cons",
+    "scaling", "scale", "stage", "stages", "decision", "decisions",
+    "difference", "differences", "challenge", "challenges", "lesson", "lessons",
+    "caveat", "vad", "rvad", "whisperx", "srt", "paper", "papers", "publication",
+    "research", "experiment", "f1", "accuracy", "security", "auth", "jwt",
+    "vader", "pymupdf", "ocr", "tonnage", "classify", "classification",
+    "regression", "ctc", "notice", "relocate", "relocation", "prompt",
+    "caching", "cache", "latency", "experience", "years", "months",
+    "internship", "training", "ihub", "iiit", "deloitte", "forage", "tata",
+    "simulation", "simulations",
+}
+
+_SPECIFIC_TECH_INQUIRY_TOKENS = {
+    "kubernetes", "rust", "mlops", "docker", "aws",
+    "python", "sql", "tensorflow", "pytorch", "react",
+}
+
+
+def _clean_prose_segment(segment: str) -> str:
+    """Cleans HTML tags, URL wrappers, and malformed Label*: outside code blocks."""
+    # Convert <br> inside Markdown pipe-table lines to '; ' so table rows never split mid-cell
+    lines = segment.splitlines(keepends=True)
+    processed_lines: list[str] = []
+    for line in lines:
+        if line.lstrip().startswith("|"):
+            line = re.sub(r"<br\s*/?>", "; ", line, flags=re.IGNORECASE)
+        else:
+            line = re.sub(r"<br\s*/?>", "\n", line, flags=re.IGNORECASE)
+        processed_lines.append(line)
+    segment = "".join(processed_lines)
+
+    segment = re.sub(r"</?div[^>]*>", "", segment, flags=re.IGNORECASE)
+    segment = segment.replace("\u2010", "-").replace("\u2011", "-").replace("\u2012", "-")
+    segment = segment.replace("\u202f", " ").replace("\u00a0", " ")
+    segment = re.sub(r"<(https?://[^>]+)>", r"\1", segment)
     # Fix "**Label*:" -> "**Label:**"
-    text = re.sub(r"\*\*([^*\n]+?)\*:", r"**\1:**", text)
+    segment = re.sub(r"\*\*([^*\n]+?)\*:", r"**\1:**", segment)
     # Fix unopened "Label*:" at start of line or after bullet ("- ", "* ", "1. ")
-    text = re.sub(
+    segment = re.sub(
         r"(?m)^(\s*(?:[-*]|\d+\.)\s+)?(?<!\*)([A-Za-z][A-Za-z0-9 /&_-]{0,40})\*:",
         lambda m: f"{m.group(1) or ''}**{m.group(2).strip()}:**",
-        text,
+        segment,
     )
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    return text.strip()
+    segment = re.sub(r"\n{3,}", "\n\n", segment)
+    return segment
+
+
+def clean_typography(text: str) -> str:
+    """Strips reasoning tags and cleans prose typography while preserving code blocks untouched."""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    parts = _CODE_SPAN_RE.split(text)
+    cleaned_parts = [
+        part if idx % 2 == 1 else _clean_prose_segment(part)
+        for idx, part in enumerate(parts)
+    ]
+    return "".join(cleaned_parts).strip()
 
 
 @dataclass
@@ -70,11 +112,12 @@ class SessionState:
     last_listed_project_ids: list[int] = field(default_factory=list)
     last_listed_cert_ids: list[int] = field(default_factory=list)
     active_context: dict | None = None
+    generation_token: str = field(default_factory=lambda: uuid.uuid4().hex)
     updated_at: float = field(default_factory=time.time)
 
 
 class SessionManager:
-    """Thread-safe in-memory TTL store keeping visitor conversations strictly isolated."""
+    """Thread-safe in-memory TTL store with unique non-reusable generation tokens."""
 
     MAX_SESSIONS = 500
     TTL_SECONDS = 1800
@@ -93,20 +136,11 @@ class SessionManager:
             del self._sessions[sid]
 
     def get(self, session_id: str) -> SessionState:
-        with self._lock:
-            now = time.time()
-            self._sweep_expired_locked(now)
-            if session_id not in self._sessions:
-                if len(self._sessions) >= self.MAX_SESSIONS:
-                    oldest = min(self._sessions.items(), key=lambda item: item[1].updated_at)[0]
-                    del self._sessions[oldest]
-                self._sessions[session_id] = SessionState()
-            state = self._sessions[session_id]
-            state.updated_at = now
-            return state
+        """Returns a safe copy of session state (never exposing internal mutable state)."""
+        return self.snapshot(session_id)
 
     def snapshot(self, session_id: str) -> SessionState:
-        """Returns a thread-safe shallow copy of session state for reading outside the lock."""
+        """Returns a thread-safe shallow copy of session state with its active generation token."""
         with self._lock:
             now = time.time()
             self._sweep_expired_locked(now)
@@ -125,6 +159,7 @@ class SessionManager:
                 last_listed_project_ids=list(state.last_listed_project_ids),
                 last_listed_cert_ids=list(state.last_listed_cert_ids),
                 active_context=dict(state.active_context) if state.active_context else None,
+                generation_token=state.generation_token,
                 updated_at=state.updated_at,
             )
 
@@ -140,11 +175,23 @@ class SessionManager:
         last_listed_project_ids: list[int] | None = None,
         last_listed_cert_ids: list[int] | None = None,
         active_context: dict | None = None,
-    ) -> None:
+        expected_generation: str | None = None,
+    ) -> bool:
+        """Records a turn only if the original session generation is still active (not reset/expired/evicted)."""
         with self._lock:
             now = time.time()
             self._sweep_expired_locked(now)
-            state = self._sessions.setdefault(session_id, SessionState())
+            state = self._sessions.get(session_id)
+            if expected_generation is not None:
+                if state is None or state.generation_token != expected_generation:
+                    return False
+            elif state is None:
+                if len(self._sessions) >= self.MAX_SESSIONS:
+                    oldest = min(self._sessions.items(), key=lambda item: item[1].updated_at)[0]
+                    del self._sessions[oldest]
+                state = SessionState()
+                self._sessions[session_id] = state
+
             state.updated_at = now
             state.last_topic = last_topic
             state.last_intent = last_intent
@@ -158,6 +205,7 @@ class SessionManager:
             state.history.append({"role": "assistant", "content": assistant_message})
             if len(state.history) > self.MAX_HISTORY:
                 state.history = state.history[-self.MAX_HISTORY:]
+            return True
 
     def reset(self, session_id: str) -> None:
         with self._lock:
@@ -165,19 +213,39 @@ class SessionManager:
 
 
 class PortfolioAssistantService:
+    PRIMARY_TIMEOUT_S = 10.0
+    FALLBACK_TIMEOUT_S = 10.0
+    TOTAL_INFERENCE_DEADLINE_S = 22.0
+
     def __init__(self):
         self.kb = PortfolioKnowledgeEngine()
         self.sessions = SessionManager()
 
-        # Primary: fast 20B (higher free-tier RPD); Fallbacks: 120B + Qwen 27B separate quota pools
-        primary = ChatGroq(model="openai/gpt-oss-20b", temperature=0.05, timeout=20.0, max_retries=1)
-        backup_120b = ChatGroq(model="openai/gpt-oss-120b", temperature=0.05, timeout=20.0, max_retries=0)
-        backup_qwen = ChatGroq(model="qwen/qwen3.8-27b", temperature=0.05, timeout=20.0, max_retries=0)
+        primary = ChatGroq(
+            model="openai/gpt-oss-20b",
+            temperature=0.05,
+            timeout=self.PRIMARY_TIMEOUT_S,
+            max_retries=0,
+        )
+        backup_120b = ChatGroq(
+            model="openai/gpt-oss-120b",
+            temperature=0.05,
+            timeout=self.FALLBACK_TIMEOUT_S,
+            max_retries=0,
+        )
+        backup_qwen = ChatGroq(
+            model="qwen/qwen3.8-27b",
+            temperature=0.05,
+            timeout=self.FALLBACK_TIMEOUT_S,
+            max_retries=0,
+        )
 
-        self.llm = primary.with_fallbacks(
+        self._llm_clients = [primary, backup_120b, backup_qwen]
+        self._default_llm = primary.with_fallbacks(
             [backup_120b, backup_qwen],
             exceptions_to_handle=TRANSIENT_LLM_ERRORS,
         )
+        self.llm = self._default_llm
         self.fast_llm = primary.with_fallbacks(
             [backup_qwen],
             exceptions_to_handle=TRANSIENT_LLM_ERRORS,
@@ -290,8 +358,9 @@ class PortfolioAssistantService:
                 "api", "apis", "rest", "flask", "streamlit", "ml", "ai", "nlp", "dl",
                 "genai", "python", "docker", "aws", "cloud", "live", "demo", "demos",
                 "deployed", "deploy", "deployment", "strongest", "best", "featured",
-                "top", "use", "using", "used", "uses", "data", "analytics", "vision",
-                "open", "backend", "frontend", "database", "security", "architecture",
+                "top", "use", "using", "used", "uses", "integrating", "integration",
+                "integrated", "data", "analytics", "vision", "open", "backend",
+                "frontend", "database", "security", "architecture",
             }
             is_how_many = "how" in raw_words and "many" in raw_words
             is_exhaustive = bool(raw_words & {"all", "list", "every", "10", "overview", "count"}) or is_how_many
@@ -338,7 +407,6 @@ class PortfolioAssistantService:
         if explicit_skill_words or ("PROJECT_DISCOVERY" not in candidates and not matched_pids and tech_skill_words):
             candidates.append("SKILLS")
 
-        # Location / profile / target roles
         profile_words = {"hire", "summary", "profile", "overview", "background", "about", "who", "target", "role", "roles"}
         location_words = {"location", "based", "city", "timezone"}
         if (words & profile_words) or (raw_words & location_words):
@@ -347,8 +415,6 @@ class PortfolioAssistantService:
         if not candidates:
             return ("DETAILED_RAG", [])
 
-        # For multi-part recruiter queries asking for strongest projects + availability/roles/location,
-        # promote CAREER_AND_EXPERIENCE as primary and include GENERAL_PROFILE + canonical ALL_PROJECTS.
         if (
             "CAREER_AND_EXPERIENCE" in candidates
             and ("PROJECT_DISCOVERY" in candidates or "ALL_PROJECTS" in candidates)
@@ -369,8 +435,7 @@ class PortfolioAssistantService:
     @staticmethod
     def _extract_ordinal_index(question: str) -> int | None:
         q_clean = re.sub(r"[^\w\s]", "", question.lower()).strip()
-        tokens = q_clean.split()
-        for tok in tokens:
+        for tok in q_clean.split():
             if tok in _ORDINAL_MAP:
                 return _ORDINAL_MAP[tok]
         return None
@@ -395,8 +460,7 @@ class PortfolioAssistantService:
             validated["stage_index"] = stage_idx
         stage_title = raw_context.get("stage_title")
         if isinstance(stage_title, str) and stage_title.strip():
-            clean_title = re.sub(r"[\r\n]+", " ", stage_title).strip()[:120]
-            validated["stage_title"] = clean_title
+            validated["stage_title"] = re.sub(r"[\r\n]+", " ", stage_title).strip()[:120]
         page = raw_context.get("page")
         if isinstance(page, str) and page.strip():
             validated["page"] = re.sub(r"[\r\n]+", " ", page).strip()[:80]
@@ -420,7 +484,7 @@ class PortfolioAssistantService:
         if explicit_pids and set(explicit_pids) != set(session.last_project_ids):
             return normalize_text(question), False, None, None
 
-        # 2. Explicit topic switch to a different non-RAG domain (without anaphora/ordinals) -> not a follow-up
+        # 2. Explicit topic switch to a different non-RAG domain -> not a follow-up
         has_anaphora = bool(token_set & _ANAPHORA_TOKENS)
         ordinal_val = self._extract_ordinal_index(question)
         is_explicit_ordinal_query = (
@@ -437,7 +501,6 @@ class PortfolioAssistantService:
         ):
             return normalize_text(question), False, None, None
 
-        # Keep "resume" -> "resume pdf" anchored on Saketh's personal Resume PDF
         if primary_intent == "RESUME":
             return normalize_text(question), False, None, None
 
@@ -469,7 +532,7 @@ class PortfolioAssistantService:
                             None,
                         )
 
-        # 4. Active validated context (either passed on this turn or retained from session)
+        # 4. Active validated context
         active_ctx = validated_context or session.active_context
         if active_ctx and (
             has_anaphora
@@ -537,6 +600,25 @@ class PortfolioAssistantService:
 
         return normalize_text(question), False, None, None
 
+    def _is_technical_reasoning_query(
+        self,
+        query: str,
+        validated_ctx: dict | None,
+        intents: list[str] | None = None,
+    ) -> bool:
+        """Identifies queries requiring grounded LLM reasoning rather than deterministic lookup."""
+        if validated_ctx and (validated_ctx.get("stage_title") or validated_ctx.get("stage_index") is not None):
+            return True
+        raw_words = set(normalize_tokens(query, expand_synonyms=False))
+        # Allow "how many projects" as deterministic count, while routing "how ..." technical questions to LLM
+        if "how" in raw_words and "many" in raw_words:
+            raw_words = raw_words - {"how"}
+        if raw_words & _TECH_REASONING_TOKENS:
+            return True
+        if intents and "SKILLS" in intents and (raw_words & _SPECIFIC_TECH_INQUIRY_TOKENS):
+            return True
+        return False
+
     def _format_single_project(self, project: dict) -> str:
         live_part = f"\n- **Live Demo:** {project['live_url']}" if project.get("live_url") else ""
         return (
@@ -547,15 +629,145 @@ class PortfolioAssistantService:
             f"- **GitHub:** {project['github_url']}{live_part}"
         )
 
+    def _format_project_comparison(self, p1: dict, p2: dict) -> str:
+        lines = [f"**{p1['name']} vs. {p2['name']}**"]
+        for p in (p1, p2):
+            live_line = f"\n- **Live Demo:** {p['live_url']}" if p.get("live_url") else "\n- **Live Demo:** None listed"
+            lines.append(
+                f"\n### {p['name']} ({p['category']})\n"
+                f"- **Role & Duration:** {p['role']} ({p['duration']})\n"
+                f"- **Summary:** {p['summary']}\n"
+                f"- **Tech Stack:** {', '.join(p['tech_stack'])}\n"
+                f"- **API Role:** {p['api_details']}\n"
+                f"- **Reported Metrics:** {p['reported_metrics']}\n"
+                f"- **GitHub:** {p['github_url']}{live_line}"
+            )
+        return "\n".join(lines)
+
+    def _format_api_discovery(self) -> tuple[str, list[int]]:
+        projects = self.kb.facts["projects"]
+        providers = [p for p in projects if p.get("api_role") in {"provider", "both"}]
+        consumers = [p for p in projects if p.get("api_role") in {"consumer", "both"}]
+        listed_ids = list(dict.fromkeys([p["id"] for p in providers] + [p["id"] for p in consumers]))
+
+        lines = ["**Saketh Lingerker — API-Integrated Portfolio Projects:**\n"]
+        lines.append("**REST API Development (Providers):**")
+        for p in providers:
+            live = f" | **Live Demo:** {p['live_url']}" if p.get("live_url") else ""
+            lines.append(
+                f"- **{p['name']}** — {p['api_details']} "
+                f"**GitHub:** {p['github_url']}{live}"
+            )
+
+        lines.append("\n**External API Integration (Consumers):**")
+        for p in consumers:
+            live = f" | **Live Demo:** {p['live_url']}" if p.get("live_url") else ""
+            lines.append(
+                f"- **{p['name']}** — {p['api_details']} "
+                f"**GitHub:** {p['github_url']}{live}"
+            )
+
+        lines.append(
+            "\n*Note: Flight Fare Prediction uses Flask HTML form inference (REST endpoint unverified), "
+            "and ClearView / Vehicle Insurance MLOps do not document public REST API contracts.*"
+        )
+        return "\n".join(lines), listed_ids
+
+    def _compose_multi_intent_factual(
+        self,
+        intents: list[str],
+        query: str,
+    ) -> tuple[str, list[int]] | None:
+        """Deterministically composes factual multi-intent answers from structured_facts.json."""
+        raw_words = set(normalize_tokens(query, expand_synonyms=False))
+        allowed = {"CAREER_AND_EXPERIENCE", "GENERAL_PROFILE", "PROJECT_DISCOVERY", "ALL_PROJECTS", "SKILLS", "CONTACT"}
+        if not set(intents).issubset(allowed):
+            return None
+
+        # Only compose CAREER_AND_EXPERIENCE deterministically for availability / TCS Digital status
+        if "CAREER_AND_EXPERIENCE" in intents:
+            if not (raw_words & {"availability", "available", "offer", "status", "tcs"}):
+                return None
+
+        sections: list[str] = []
+        listed_pids: list[int] = []
+        facts = self.kb.facts
+        prof = facts["profile"]
+        career = facts["career_status"]
+        verified_at = facts["metadata"]["last_verified_at"]
+
+        if "CAREER_AND_EXPERIENCE" in intents:
+            offer = career["offer_held"]
+            sections.append(
+                "**Availability & Career Status** *(verified " + verified_at + ")*\n"
+                f"- {career['current_employment_status']}\n"
+                f"- **Offer Held:** {offer['company']} — {offer['role']} ({offer['selection_mode']}; {offer['status']}), strictly separate from the TCS iON Job Achiever training programme.\n"
+                f"- **Joining / Notice Period:** {career['availability_note']}"
+            )
+
+        if "GENERAL_PROFILE" in intents:
+            role_wanted = bool(raw_words & {"target", "role", "roles", "hire", "summary", "profile", "overview", "background", "about", "who"})
+            loc_wanted = bool(raw_words & {"location", "based", "city", "timezone"})
+            if loc_wanted:
+                sections.append(f"**Location**\n- {prof['location']} ({prof['timezone']})")
+            if role_wanted:
+                sections.append("**Target Roles**\n" + "\n".join(f"- {r}" for r in prof["target_roles"]))
+            if not loc_wanted and not role_wanted:
+                sections.append(f"**Profile Summary**\n- {prof['summary']}")
+
+        if "SKILLS" in intents:
+            core_skills = facts["skills"]["core_daily_strengths"]
+            sections.append(
+                "**Core Daily Strengths**\n" + "\n".join(f"- {s}" for s in core_skills)
+            )
+
+        if "PROJECT_DISCOVERY" in intents or "ALL_PROJECTS" in intents:
+            featured_only = bool(raw_words & {"strongest", "best", "top", "featured", "key", "flagship"}) or "SKILLS" in intents
+            projs = [p for p in facts["projects"] if p.get("featured")] if featured_only else facts["projects"]
+            listed_pids = [p["id"] for p in projs]
+            heading = "**Strongest Engineering Projects** *(canonical portfolio projects only)*" if featured_only else f"**Canonical Engineering Projects ({len(projs)})**"
+            proj_lines = [heading]
+            for p in projs:
+                live = f" | **Live Demo:** {p['live_url']}" if p.get("live_url") else ""
+                proj_lines.append(
+                    f"- **{p['name']}** ({p['category']}) — {p['summary']} "
+                    f"**GitHub:** {p['github_url']}{live}"
+                )
+            sections.append("\n".join(proj_lines))
+
+        if "CONTACT" in intents:
+            c = facts["contact"]
+            contact_lines = [
+                "**Contact & Profiles**",
+                f"- **Email:** {c['email']}",
+                f"- **Portfolio:** {c['portfolio_url']} (response SLA: {c['portfolio_response_sla']})",
+                f"- **GitHub:** {c['github_url']}",
+                f"- **LinkedIn:** {c['linkedin_url']}",
+            ]
+            if raw_words & {"phone", "number", "num", "call", "mobile"}:
+                contact_lines.insert(2, f"- **Phone:** {c['phone']}")
+            sections.append("\n".join(contact_lines))
+
+        if not sections:
+            return None
+        return "\n\n".join(sections), listed_pids
+
     def _format_deterministic_registry(
         self,
         intent: str,
         query: str = "",
         matched_pids: list[int] | None = None,
-    ) -> str | None:
-        """Serves exhaustive registries & direct factual lookups in <5ms without spending LLM quota."""
+        secondary_intents: list[str] | None = None,
+    ) -> tuple[str | None, list[int] | None]:
+        """Serves factual registries & direct compositions in <5ms without spending LLM quota."""
         norm_q = " ".join(normalize_tokens(query, expand_synonyms=True))
         raw_words = set(normalize_tokens(query, expand_synonyms=False))
+
+        if secondary_intents:
+            composed = self._compose_multi_intent_factual([intent, *secondary_intents], query)
+            if composed:
+                return composed
+            return None, None
 
         if intent == "ALL_PROJECTS":
             projects = self.kb.facts["projects"]
@@ -570,7 +782,7 @@ class PortfolioAssistantService:
                 for cat, cnt in cat_counts.items():
                     names = ", ".join(p["name"] for p in projects if p["category"] == cat)
                     lines.append(f"- **{cat} ({cnt}):** {names}")
-                return "\n".join(lines)
+                return "\n".join(lines), [p["id"] for p in projects]
 
             lines = [f"**Saketh Lingerker's Portfolio Projects (All {len(projects)} Systems):**\n"]
             for p in projects:
@@ -581,17 +793,28 @@ class PortfolioAssistantService:
                     f"  - **Tech Stack:** {', '.join(p['tech_stack'])}\n"
                     f"  - **GitHub:** {p['github_url']}{live_part}"
                 )
-            return "\n".join(lines)
+            return "\n".join(lines), [p["id"] for p in projects]
 
-        if intent == "PROJECT_DETAIL" and matched_pids and len(matched_pids) == 1:
-            is_numeric_show = bool(
-                re.search(r"\b(?:project|proj|projct)\s*(?:no|number)?\s*(10|[1-9])\b", norm_q)
-            )
-            deep_question_words = {"why", "how", "compare", "prompt", "architecture", "stage", "security", "difference"}
-            if is_numeric_show and not (raw_words & deep_question_words):
-                proj = next((p for p in self.kb.facts["projects"] if p["id"] == matched_pids[0]), None)
-                if proj:
-                    return self._format_single_project(proj)
+        if intent == "PROJECT_DISCOVERY":
+            if raw_words & {"api", "apis", "rest"}:
+                return self._format_api_discovery()
+            if raw_words & {"strongest", "best", "top", "featured", "key", "flagship"}:
+                return self._compose_multi_intent_factual(["PROJECT_DISCOVERY"], query) or (None, None)
+
+        if intent == "PROJECT_DETAIL" and matched_pids:
+            if len(matched_pids) == 1:
+                is_numeric_show = bool(
+                    re.search(r"\b(?:project|proj|projct)\s*(?:no|number)?\s*(10|[1-9])\b", norm_q)
+                )
+                if is_numeric_show:
+                    proj = next((p for p in self.kb.facts["projects"] if p["id"] == matched_pids[0]), None)
+                    if proj:
+                        return self._format_single_project(proj), [proj["id"]]
+            elif len(matched_pids) == 2 and (raw_words & {"compare", "vs", "versus", "comparison"}):
+                p1 = next((p for p in self.kb.facts["projects"] if p["id"] == matched_pids[0]), None)
+                p2 = next((p for p in self.kb.facts["projects"] if p["id"] == matched_pids[1]), None)
+                if p1 and p2:
+                    return self._format_project_comparison(p1, p2), [p1["id"], p2["id"]]
 
         if intent == "RESUME":
             c = self.kb.facts["contact"]
@@ -599,7 +822,8 @@ class PortfolioAssistantService:
                 "**Saketh Lingerker — Resume:**\n"
                 f"- **Resume PDF:** {c['resume_url']}\n"
                 "- **Summary:** 2025 B.Tech CSE graduate, IIIT Hyderabad Speech Lab Research Intern (6 months), "
-                "and off-campus TCS Digital – Systems Engineer offer holder (joining pending), specializing in Applied AI/RAG, MLOps, and Python/Flask systems."
+                "and off-campus TCS Digital – Systems Engineer offer holder (joining pending), specializing in Applied AI/RAG, MLOps, and Python/Flask systems.",
+                None,
             )
 
         if intent == "CERTIFICATIONS":
@@ -614,7 +838,7 @@ class PortfolioAssistantService:
                 "\n*Note: April 2025 AWS credentials are course completion certificates (not proctored exam badges), "
                 "and December 2025 Deloitte and Tata Group credentials are Forage virtual job simulations.*"
             )
-            return "\n".join(lines)
+            return "\n".join(lines), None
 
         if intent == "CONTACT":
             c = self.kb.facts["contact"]
@@ -627,7 +851,7 @@ class PortfolioAssistantService:
             ]
             if raw_words & {"phone", "number", "num", "call", "mobile"}:
                 lines.insert(2, f"- **Phone:** {c['phone']}")
-            return "\n".join(lines)
+            return "\n".join(lines), None
 
         if intent == "GENERAL_PROFILE":
             location_only = bool(raw_words & {"location", "based", "city", "timezone"}) and not (
@@ -635,16 +859,69 @@ class PortfolioAssistantService:
             )
             if location_only:
                 prof = self.kb.facts["profile"]
-                return f"Saketh Lingerker is based in **{prof['location']}** ({prof['timezone']})."
+                return f"Saketh Lingerker is based in **{prof['location']}** ({prof['timezone']}).", None
 
-        return None
+        return None, None
 
-    def answer(
+    def _invoke_with_deadline(self, messages: list, deadline: float) -> tuple[object, int, int]:
+        """Executes LLM call across primary + fallback providers within a shared monotonic deadline."""
+        if self.llm is not self._default_llm:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.05:
+                raise TimeoutError("Total inference deadline exceeded before invocation.")
+            res = self.llm.invoke(messages)
+            if time.monotonic() > deadline:
+                raise TimeoutError("Total inference deadline exceeded.")
+            return res, 1, 0
+
+        last_exc: Exception | None = None
+        attempted = 0
+        fallbacks = 0
+        for idx, client in enumerate(self._llm_clients):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.2:
+                raise TimeoutError("Total inference deadline exceeded.") from last_exc
+            cap = self.PRIMARY_TIMEOUT_S if idx == 0 else self.FALLBACK_TIMEOUT_S
+            attempt_timeout = min(cap, remaining)
+            attempted += 1
+            if idx > 0:
+                fallbacks += 1
+            try:
+                try:
+                    res = client.invoke(messages, timeout=attempt_timeout)
+                except TypeError:
+                    res = client.invoke(messages)
+                if time.monotonic() > deadline:
+                    raise TimeoutError("Total inference deadline exceeded.")
+                return res, attempted, fallbacks
+            except TRANSIENT_LLM_ERRORS as exc:
+                last_exc = exc
+                if time.monotonic() > deadline:
+                    raise TimeoutError("Total inference deadline exceeded.") from exc
+                continue
+
+        if time.monotonic() > deadline:
+            raise TimeoutError("Total inference deadline exceeded.") from last_exc
+        if last_exc is not None:
+            raise last_exc
+        raise TimeoutError("No LLM provider succeeded within deadline.")
+
+    def answer_with_meta(
         self,
         session_id: str,
         question: str,
         context: dict | None = None,
-    ) -> tuple[str, str]:
+    ) -> tuple[str, str, dict]:
+        t_start = time.monotonic()
+        meta = {
+            "retrieval_ms": 0.0,
+            "inference_ms": 0.0,
+            "attempted_models": 0,
+            "fallback_count": 0,
+            "total_ms": 0.0,
+            "execution_path": "unknown",
+        }
+
         session = self.sessions.snapshot(session_id)
         validated_ctx = self._resolve_validated_context(context)
 
@@ -652,7 +929,9 @@ class PortfolioAssistantService:
         has_topic = bool(session.last_topic or session.active_context or validated_ctx)
         fast_intent, fast_reply = self._classify_fast_path(question, has_substantive_topic=has_topic)
         if fast_reply is not None:
-            return clean_typography(fast_reply), fast_intent
+            meta["execution_path"] = "fast_path"
+            meta["total_ms"] = round((time.monotonic() - t_start) * 1000, 1)
+            return clean_typography(fast_reply), fast_intent, meta
 
         # Step 2: Anchor follow-ups & validated context
         standalone_query, is_followup, followup_pids, followup_cert_ids = self._resolve_followup(
@@ -677,32 +956,37 @@ class PortfolioAssistantService:
             elif session.last_intent == "CERTIFICATIONS" and intent in {"DETAILED_RAG", "GENERAL_PROFILE"}:
                 intent = "CERTIFICATIONS"
 
-        # Step 4: Zero-LLM deterministic response for standalone registry/contact/resume/location/single-project lookups
+        # Step 4: Zero-LLM deterministic composition for factual records (skip when technical reasoning is needed)
         q_words = set(re.findall(r"[a-z0-9]+", normalize_text(standalone_query)))
         is_exhaustive_list = bool(q_words & {"all", "list", "every", "10", "scores", "many", "count"})
         matched_or_forced_pids = forced_pids or self.kb.match_project_ids(standalone_query)
+        needs_reasoning = self._is_technical_reasoning_query(
+            standalone_query,
+            validated_ctx,
+            intents=[intent, *secondary_intents],
+        )
 
         can_short_circuit = (
-            not secondary_intents
-            and not is_followup
-            and not (validated_ctx and validated_ctx.get("stage_title"))
+            not is_followup
+            and not needs_reasoning
             and (
-                intent in {"CONTACT", "RESUME"}
-                or (intent == "ALL_PROJECTS")
+                bool(secondary_intents)
+                or intent in {"CONTACT", "RESUME", "ALL_PROJECTS", "PROJECT_DISCOVERY", "GENERAL_PROFILE"}
                 or (intent == "CERTIFICATIONS" and is_exhaustive_list)
-                or (intent == "PROJECT_DETAIL" and len(matched_or_forced_pids) == 1)
-                or (intent == "GENERAL_PROFILE")
+                or (intent == "PROJECT_DETAIL" and len(matched_or_forced_pids) in {1, 2})
             )
         )
         if can_short_circuit:
-            direct_reply = self._format_deterministic_registry(
+            t_ret = time.monotonic()
+            direct_reply, det_listed_pids = self._format_deterministic_registry(
                 intent,
                 query=standalone_query,
                 matched_pids=matched_or_forced_pids,
+                secondary_intents=secondary_intents,
             )
+            meta["retrieval_ms"] = round((time.monotonic() - t_ret) * 1000, 1)
             if direct_reply:
                 direct_reply = clean_typography(direct_reply)
-                listed_pids = [p["id"] for p in self.kb.facts["projects"]] if intent == "ALL_PROJECTS" else None
                 listed_cids = [c["id"] for c in self.kb.facts["certifications"]] if intent == "CERTIFICATIONS" else None
                 new_pids = matched_or_forced_pids if intent == "PROJECT_DETAIL" else []
                 self.sessions.record_turn(
@@ -712,13 +996,17 @@ class PortfolioAssistantService:
                     last_topic=standalone_query if intent != "RESUME" else "Saketh Lingerker's Resume PDF",
                     last_intent=intent,
                     last_project_ids=new_pids,
-                    last_listed_project_ids=listed_pids,
+                    last_listed_project_ids=det_listed_pids,
                     last_listed_cert_ids=listed_cids,
                     active_context=validated_ctx if intent == "PROJECT_DETAIL" else None,
+                    expected_generation=session.generation_token,
                 )
-                return direct_reply, intent
+                meta["execution_path"] = "deterministic"
+                meta["total_ms"] = round((time.monotonic() - t_start) * 1000, 1)
+                return direct_reply, intent, meta
 
         # Step 5: Structured + Markdown evidence retrieval
+        t_ret = time.monotonic()
         structured_evidence, matched_pids = self.kb.lookup_structured(
             intent,
             standalone_query,
@@ -726,18 +1014,27 @@ class PortfolioAssistantService:
             secondary_intents=secondary_intents,
             cert_ids=followup_cert_ids,
         )
-        md_query = standalone_query
         active_ctx = validated_ctx or (session.active_context if is_followup else None)
+        stage_filter = None
+        md_query = standalone_query
         if active_ctx and active_ctx.get("stage_title"):
+            stage_filter = (
+                active_ctx["project_name"],
+                active_ctx["stage_title"],
+                active_ctx.get("stage_index"),
+            )
             md_query = f"{active_ctx['project_name']} {active_ctx['stage_title']} {question}"
-        md_chunks, _ = self.kb.search_markdown(md_query, k=4)
+        md_chunks, _ = self.kb.search_markdown(md_query, k=4, stage_filter=stage_filter)
+        meta["retrieval_ms"] = round((time.monotonic() - t_ret) * 1000, 1)
 
         if not structured_evidence and not md_chunks:
             fallback = (
                 "I don't have specific information about that in Saketh's portfolio knowledge base. "
                 "You can ask about his projects, IIIT Hyderabad research, technical skills, or reach him directly at saketh1805@gmail.com."
             )
-            return fallback, "LOW_RELEVANCE_ABSTAIN"
+            meta["execution_path"] = "abstain"
+            meta["total_ms"] = round((time.monotonic() - t_start) * 1000, 1)
+            return fallback, "LOW_RELEVANCE_ABSTAIN", meta
 
         evidence_blocks = []
         if structured_evidence:
@@ -771,14 +1068,33 @@ class PortfolioAssistantService:
         )
         messages.append(HumanMessage(content=user_prompt))
 
+        deadline = t_start + self.TOTAL_INFERENCE_DEADLINE_S
+        t_inf = time.monotonic()
         try:
-            response = self.llm.invoke(messages)
+            response, attempted, fallbacks = self._invoke_with_deadline(messages, deadline)
+            meta["attempted_models"] = attempted
+            meta["fallback_count"] = fallbacks
+            meta["inference_ms"] = round((time.monotonic() - t_inf) * 1000, 1)
             reply = clean_typography(response.content)
         except RateLimitError:
+            meta["inference_ms"] = round((time.monotonic() - t_inf) * 1000, 1)
+            meta["execution_path"] = "rate_limit"
+            meta["total_ms"] = round((time.monotonic() - t_start) * 1000, 1)
             return (
                 "The AI assistant has hit its temporary daily rate limit. "
                 "Please try again shortly or reach Saketh directly at saketh1805@gmail.com.",
                 "RATE_LIMIT_FALLBACK",
+                meta,
+            )
+        except TimeoutError:
+            meta["inference_ms"] = round((time.monotonic() - t_inf) * 1000, 1)
+            meta["execution_path"] = "deadline_exceeded"
+            meta["total_ms"] = round((time.monotonic() - t_start) * 1000, 1)
+            return (
+                "The AI assistant timed out before completing a grounded answer. "
+                "Please try again shortly or reach Saketh directly at saketh1805@gmail.com.",
+                "DEADLINE_FALLBACK",
+                meta,
             )
 
         listed_pids = None
@@ -810,6 +1126,18 @@ class PortfolioAssistantService:
             last_listed_project_ids=listed_pids,
             last_listed_cert_ids=listed_cids,
             active_context=new_ctx,
+            expected_generation=session.generation_token,
         )
 
+        meta["execution_path"] = "llm"
+        meta["total_ms"] = round((time.monotonic() - t_start) * 1000, 1)
+        return reply, intent, meta
+
+    def answer(
+        self,
+        session_id: str,
+        question: str,
+        context: dict | None = None,
+    ) -> tuple[str, str]:
+        reply, intent, _ = self.answer_with_meta(session_id, question, context=context)
         return reply, intent

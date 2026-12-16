@@ -77,6 +77,7 @@
       "organization": "IIIT Hyderabad — Speech Lab, Language Technologies Research Center (LTRC)",
       "duration": "01 December 2024 – 31 May 2025 (6 months)",
       "supervisor": "Prof. Chiranjeevi Yarra (Assistant Professor, LTRC)",
+      "team_context": "5-member research team",
       "research_topic": "Multimodal Multi-Video Question and Answering (VAD, ASR forced alignment, QA, Video Stitching)",
       "key_findings": "In portfolio research records (61,677 evaluated lecture frames at 10 ms shift), configurable short-gap recovery post-processing raised rVAD 2.0 frame-level accuracy from 91.54% baseline to 96.02% (+4.48 percentage points) at 100 frames (1.0 s), achieving 0.9791 F1, 0.9943 recall, 0.9643 precision, and a 70.4% reduction in false negatives (1,116 to 330 frames) compared to the 50-frame configuration. WhisperX base and large-v3 both achieved 0.978 word-level VAD coverage.",
       "methodological_caveat": "Benchmark accuracy used SRT subtitle intervals as the speech reference; Saketh explicitly noted that SRT gaps reflect human reading cadence rather than true acoustic silence boundaries, and no published papers resulted from the internship."
@@ -87,6 +88,7 @@
       "organization": "iHub-Data, IIIT Hyderabad",
       "duration": "May 2024 – October 2024 (6 months)",
       "credential": "Certificate of Proficiency (signed by Dr. C K Raju and Dr. Monalisa P)",
+      "reference_url": "https://ihub-data.ai/archives/events/student-training-program-on-aiml-at-iiit-hyderabad-may-2024/",
       "focus": "Intensive training and coding assignments in Machine Learning, Deep Learning, NLP, and Computer Vision using Python, TensorFlow, PyTorch, Scikit-Learn, NumPy, Pandas, and Matplotlib."
     },
     {
@@ -115,7 +117,7 @@
       "NLTK / VADER / TextBlob", "JWT", "bcrypt", "SQLAlchemy", "PyTorch",
       "Stable Diffusion / CUDA", "Random Forest / XGBoost / SGDClassifier",
       "Docker", "GitHub Actions (CI/CD)", "AWS (EC2, ECR, S3, IAM)",
-      "Power BI", "Chart.js", "Matplotlib", "Geopandas"
+      "Power BI", "Chart.js", "Matplotlib", "Geopandas", "SciPy", "STFT / MFCC"
     ],
     "foundational_or_basic": [
       "MongoDB (Basic — self-rated on resume)",
@@ -134,6 +136,8 @@
       "summary": "PDF question-answering and research assistant using PyMuPDF table-to-Markdown restoration, LangChain chunking, dual FAISS/ChromaDB indexing, Groq Llama 3.1/3.3 70B & Gemini inference, page-level citations, and automated arXiv paper discovery.",
       "tech_stack": ["Python", "LangChain", "PyMuPDF", "FAISS", "ChromaDB", "Groq API (Llama 3.1/3.3 70B)", "Google Gemini", "Streamlit", "ArXiv Search"],
       "reported_metrics": "Portfolio reports ~80% reduction in hallucinated responses, under 5 seconds average query latency, and 4+ reusable enterprise use cases.",
+      "api_role": "consumer",
+      "api_details": "Consumes Groq API (Llama 3.1/3.3 70B), Google Gemini API, and arXiv Search API inside a Streamlit app.",
       "github_url": "https://github.com/sakethlingerker/Enterprise-Ready-RAG-Agent",
       "live_url": "https://enterprise-ready-rag-agent.streamlit.app/"
     },
@@ -147,6 +151,8 @@
       "summary": "6-stage automated ML pipeline covering MongoDB Atlas ingestion, YAML schema validation, Scikit-Learn feature transformation, S3 benchmark-gated model promotion, Docker packaging to AWS ECR, and GitHub Actions CI/CD deployment onto an AWS EC2 self-hosted runner.",
       "tech_stack": ["Python", "Jupyter Notebook", "Shell", "Docker", "MongoDB Atlas", "YAML Schema", "Scikit-Learn", "Pandas", "NumPy", "AWS S3", "AWS ECR", "AWS EC2", "AWS IAM", "GitHub Actions"],
       "reported_metrics": "Portfolio reports an 85% reduction in deployment time across a 6-stage automated pipeline.",
+      "api_role": "none",
+      "api_details": "Uses MongoDB Atlas and AWS SDK connectors (S3, ECR, EC2, IAM); HTTP inference service route format (REST vs. form) is not specified in verified records.",
       "github_url": "https://github.com/sakethlingerker/MLOPS-Project",
       "live_url": null
     },
@@ -160,6 +166,8 @@
       "summary": "Full-stack Python and Flask web platform with SQLAlchemy/SQLite storage, JWT + bcrypt RBAC (Guest, User, Admin), multi-engine NLP sentiment pipeline (NLTK VADER, TextBlob, and Custom Rules keyword fallback), emotion detection (Joy, Trust, Fear, Surprise, Sadness, Anger), topic extraction, 30-second auto-refresh Chart.js dashboard (8 chart types), WordCloud visuals, and CSV/PDF/JSON report exports.",
       "tech_stack": ["Python", "Flask", "SQLAlchemy", "SQLite", "JWT", "bcrypt", "NLTK VADER", "TextBlob", "Custom Rules (keyword fallback)", "Chart.js", "WordCloud", "HTML5", "CSS3", "JavaScript"],
       "reported_metrics": "Portfolio reports 92.3% sentiment accuracy, 1.8s analysis time, 2.5s dashboard load, 450 ms avg API response, and 75+ concurrent users.",
+      "api_role": "provider",
+      "api_details": "Exposes Flask REST endpoints for feedback collection, NLP analytics, and JWT-protected admin reports (450 ms avg API response reported in README).",
       "github_url": "https://github.com/sakethlingerker/Smart-Feedback-Collection-and-Analysis-System",
       "live_url": null
     },
@@ -173,6 +181,8 @@
       "summary": "AI resume evaluator whose Stage 01 pipeline extracts digital PDF text with PyMuPDF (fitz) (no scanned-PDF OCR support) before downstream Google Gemini (models/gemini-flash-latest) inference generates ATS compatibility scores, missing keyword gap reports, and HR-style improvement recommendations.",
       "tech_stack": ["Python", "PyMuPDF (fitz)", "Google Gemini (gemini-flash-latest)", "Streamlit", "Pandas"],
       "reported_metrics": "Portfolio reports 40% evaluation/shortlisting efficiency improvement across 500+ resumes analyzed.",
+      "api_role": "consumer",
+      "api_details": "Consumes Google Gemini API (models/gemini-flash-latest) from a Streamlit interface.",
       "github_url": "https://github.com/sakethlingerker/Resume-Tracking",
       "live_url": "https://resume-tracking-sakethlingerker.streamlit.app/"
     },
@@ -186,6 +196,8 @@
       "summary": "Generative interior design tool built with PyTorch, Stable Diffusion, CUDA GPU acceleration (with CPU fallback), and Streamlit supporting 6 room types, 5 architectural styles, and 30+ combinations with material cost estimates.",
       "tech_stack": ["Python", "PyTorch", "Stable Diffusion", "CUDA", "Streamlit"],
       "reported_metrics": "Generates interior visuals in 15–30 seconds per image across 30+ customizable room/style combinations.",
+      "api_role": "none",
+      "api_details": "Runs PyTorch and Stable Diffusion inference inside a Streamlit interface with no REST API documented.",
       "github_url": "https://github.com/sakethlingerker/AI-Driven-Virtual-Interior-Designer",
       "live_url": null
     },
@@ -199,6 +211,8 @@
       "summary": "Crop recommendation/classification model (titled Crop Yield Prediction Model in the portfolio) using a TensorFlow/Keras neural network normalized with MinMaxScaler and served via a Flask REST endpoint (/predict) to classify 22 crop classes from 7 soil and climate inputs (N, P, K, temperature, humidity, soil pH, rainfall) rather than numerical yield tonnage regression.",
       "tech_stack": ["Python", "TensorFlow", "Keras", "Scikit-Learn (MinMaxScaler)", "Pandas", "NumPy", "Flask", "HTML5", "CSS3", "JavaScript"],
       "reported_metrics": "Portfolio reports 97% classification accuracy across 7 soil/weather features and 22 crop classes.",
+      "api_role": "provider",
+      "api_details": "Exposes a documented Flask REST endpoint (/predict) for 22-class crop classification.",
       "github_url": "https://github.com/sakethlingerker/Minor-Project",
       "live_url": null
     },
@@ -212,6 +226,8 @@
       "summary": "Flight ticket fare estimator combining temporal datetime feature engineering and OneHotEncoder route/carrier encoding with Random Forest and XGBoost ensembles serialized via Joblib in a Flask web app.",
       "tech_stack": ["Python", "Pandas", "Scikit-Learn", "Random Forest", "XGBoost", "OneHotEncoder", "Joblib", "Flask", "HTML5", "CSS3"],
       "reported_metrics": "Portfolio reports a 96.95% R-squared score on held-out test data.",
+      "api_role": "none",
+      "api_details": "Flask web application serving HTML5/CSS3 form inference; whether a separate JSON REST route exists is unverified in backend records.",
       "github_url": "https://github.com/sakethlingerker/Flight-Price-Prediction",
       "live_url": null
     },
@@ -225,6 +241,8 @@
       "summary": "Environmental intelligence platform combining Python ETL and Geopandas normalization with Power BI dashboards and a live Streamlit + Plotly explorer tracking 10+ pollutants across 100+ Indian cities.",
       "tech_stack": ["Python", "Pandas", "NumPy", "Geopandas", "Power BI", "Streamlit", "Plotly", "Matplotlib"],
       "reported_metrics": "Tracks 10+ pollutants (PM2.5, PM10, NO2, SO2, CO, O3) across 100+ Indian cities with 95% reported data accuracy.",
+      "api_role": "none",
+      "api_details": "Python ETL and Geopandas pipeline powering Power BI dashboards and a Streamlit + Plotly explorer; specific external API endpoints or REST routes are undocumented in verified backend records.",
       "github_url": "https://github.com/sakethlingerker/ClearView-Interactive-Air-Quality-Insights",
       "live_url": "https://air-quality-insight.streamlit.app/"
     },
@@ -238,6 +256,8 @@
       "summary": "Multilingual text identification and English translation service using Scikit-Learn SGDClassifier + CountVectorizer and deep-translator (GoogleTranslator) across both Flask REST (/detect) and Streamlit interfaces for 10 languages.",
       "tech_stack": ["Python", "Scikit-Learn (SGDClassifier, CountVectorizer)", "Pandas", "NumPy", "Flask", "Streamlit", "deep-translator"],
       "reported_metrics": "Portfolio reports 99%+ language classification accuracy with sub-millisecond inference across 10 active languages.",
+      "api_role": "both",
+      "api_details": "Exposes a Flask REST endpoint (/detect) and integrates GoogleTranslator via deep-translator for English translation alongside a Streamlit UI.",
       "github_url": "https://github.com/sakethlingerker/Polyglot-AI-Language-Detection-System",
       "live_url": null
     },
@@ -251,6 +271,8 @@
       "summary": "Zero-framework Vanilla ES6+ JavaScript, HTML5, and CSS3 weather web app deployed on GitHub Pages consuming live OpenWeather API telemetry with dynamic glassmorphic themes.",
       "tech_stack": ["JavaScript (ES6+)", "HTML5", "CSS3", "OpenWeather API", "GitHub Pages"],
       "reported_metrics": "Mobile-first responsive UI with live OpenWeather API error and latency handling.",
+      "api_role": "consumer",
+      "api_details": "Consumes live OpenWeather API telemetry via async browser fetch().",
       "github_url": "https://github.com/sakethlingerker/Cloudcast---Advanced-Weather-Application/",
       "live_url": "https://sakethlingerker.github.io/Cloudcast---Advanced-Weather-Application/"
     }

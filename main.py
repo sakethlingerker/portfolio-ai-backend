@@ -1,10 +1,11 @@
+from collections import defaultdict, deque
+import ipaddress
 import logging
 import os
 import threading
 import time
-import uuid
-from collections import defaultdict, deque
 from typing import Optional
+import uuid
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
@@ -54,6 +55,15 @@ _rate_limit_lock = threading.Lock()
 _rate_limit_checks = 0
 
 
+def get_trusted_proxy_hops() -> int:
+    """Default 0 ignores X-Forwarded-For unless an established ingress topology sets TRUSTED_PROXY_HOPS."""
+    raw = os.getenv("TRUSTED_PROXY_HOPS", "0").strip()
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return 0
+
+
 def _prune_stale_ips_locked(now: float) -> None:
     stale = [
         ip for ip, dq in _ip_requests.items()
@@ -63,11 +73,32 @@ def _prune_stale_ips_locked(now: float) -> None:
         del _ip_requests[ip]
 
 
+def _extract_client_ip(request: Request) -> str:
+    """Extracts client IP from rightmost trusted proxy hop when TRUSTED_PROXY_HOPS > 0."""
+    hops = get_trusted_proxy_hops()
+    if hops > 0:
+        xff = request.headers.get("x-forwarded-for", "")
+        if xff:
+            parts = [p.strip() for p in xff.split(",") if p.strip()]
+            if len(parts) >= hops:
+                candidate = parts[-hops]
+                try:
+                    return str(ipaddress.ip_address(candidate))
+                except ValueError:
+                    pass
+    if request.client and request.client.host:
+        try:
+            return str(ipaddress.ip_address(request.client.host))
+        except ValueError:
+            return request.client.host
+    return "unknown"
+
+
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next):
     global _rate_limit_checks
     if request.url.path == "/chat":
-        client_ip = request.client.host if request.client else "unknown"
+        client_ip = _extract_client_ip(request)
         now = time.time()
         with _rate_limit_lock:
             _rate_limit_checks += 1
@@ -147,15 +178,22 @@ def chat_endpoint(payload: ChatRequest):
 
     ctx_dict = payload.context.model_dump() if payload.context is not None else None
 
-    start = time.time()
     try:
-        answer, intent = assistant_service.answer(session_id, clean_q, context=ctx_dict)
-        latency_ms = round((time.time() - start) * 1000, 1)
-        logger.info(f"req={req_id} | intent={intent} | latency_ms={latency_ms}")
+        answer, intent, meta = assistant_service.answer_with_meta(session_id, clean_q, context=ctx_dict)
+        logger.info(
+            "req=%s | intent=%s | path=%s | retrieval_ms=%s | inference_ms=%s | attempts=%s | fallbacks=%s | total_ms=%s",
+            req_id,
+            intent,
+            meta["execution_path"],
+            meta["retrieval_ms"],
+            meta["inference_ms"],
+            meta["attempted_models"],
+            meta["fallback_count"],
+            meta["total_ms"],
+        )
         return ChatResponse(answer=answer, intent=intent)
     except Exception as exc:
-        latency_ms = round((time.time() - start) * 1000, 1)
-        logger.error(f"req={req_id} | error={type(exc).__name__} | latency_ms={latency_ms}")
+        logger.error("req=%s | error=%s", req_id, type(exc).__name__)
         raise HTTPException(
             status_code=502,
             detail="The AI assistant encountered a temporary issue. Please try again or email saketh1805@gmail.com.",
@@ -174,4 +212,5 @@ def reset_session(payload: ResetRequest):
 if __name__ == "__main__":
     import uvicorn
     port = int(os.environ.get("PORT", 8000))
-    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=False)
+    # proxy_headers=False avoids double interpretation of X-Forwarded-For outside _extract_client_ip
+    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=False, proxy_headers=False)
