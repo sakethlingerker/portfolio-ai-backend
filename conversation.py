@@ -292,7 +292,7 @@ class PortfolioAssistantService:
         }:
             return (
                 "BOT_IDENTITY",
-                "I'm **NEXUS — Portfolio Intelligence**, Saketh Lingerker's custom RAG portfolio assistant powered by language models via Groq. I can help you explore his 10 projects, IIIT Hyderabad research, technical skills, and verified credentials.",
+                "I'm **NEXUS — Portfolio Intelligence**, Saketh Lingerker's custom RAG portfolio assistant powered by language models via Groq. I can help you explore his 10 projects, IIIT Hyderabad research, technical skills, and certifications.",
             )
 
         greetings = {
@@ -539,7 +539,10 @@ class PortfolioAssistantService:
             or primary_intent in {"DETAILED_RAG", "PROJECT_DETAIL"}
             or bool(token_set & {"stage", "step", "component", "input", "inputs", "output", "outputs", "decision", "decisions", "architecture"})
         ):
-            stage_part = f" — Stage: {active_ctx['stage_title']}" if active_ctx.get("stage_title") else ""
+            stage_label = active_ctx.get("stage_title") or (
+                f"Stage {active_ctx['stage_index'] + 1:02d}" if "stage_index" in active_ctx else ""
+            )
+            stage_part = f" — Stage: {stage_label}" if stage_label else ""
             if q_clean in {"tell me more", "more", "more details", "explain further", "go deeper", "details", "what else"}:
                 return (
                     f"Provide technical details for {active_ctx['project_name']}{stage_part}",
@@ -699,7 +702,7 @@ class PortfolioAssistantService:
         if "CAREER_AND_EXPERIENCE" in intents:
             offer = career["offer_held"]
             sections.append(
-                "**Availability & Career Status** *(verified " + verified_at + ")*\n"
+                "**Availability & Career Status** *(portfolio record as of " + verified_at + ")*\n"
                 f"- {career['current_employment_status']}\n"
                 f"- **Offer Held:** {offer['company']} — {offer['role']} ({offer['selection_mode']}; {offer['status']}), strictly separate from the TCS iON Job Achiever training programme.\n"
                 f"- **Joining / Notice Period:** {career['availability_note']}"
@@ -828,7 +831,7 @@ class PortfolioAssistantService:
 
         if intent == "CERTIFICATIONS":
             certs = self.kb.facts["certifications"]
-            lines = [f"**Saketh Lingerker's Verified Certifications & Exam Scores (All {len(certs)}):**\n"]
+            lines = [f"**Saketh Lingerker's Certifications & Exam Scores (All {len(certs)}):**\n"]
             for c in certs:
                 lines.append(
                     f"{c['id']}. **{c['name']}** — {c['issuer']} ({c['date']})\n"
@@ -1017,13 +1020,14 @@ class PortfolioAssistantService:
         active_ctx = validated_ctx or (session.active_context if is_followup else None)
         stage_filter = None
         md_query = standalone_query
-        if active_ctx and active_ctx.get("stage_title"):
+        if active_ctx and (active_ctx.get("stage_title") or active_ctx.get("stage_index") is not None):
+            resolved_stage_title = active_ctx.get("stage_title") or f"Stage {active_ctx['stage_index'] + 1:02d}"
             stage_filter = (
                 active_ctx["project_name"],
-                active_ctx["stage_title"],
+                resolved_stage_title,
                 active_ctx.get("stage_index"),
             )
-            md_query = f"{active_ctx['project_name']} {active_ctx['stage_title']} {question}"
+            md_query = f"{active_ctx['project_name']} {resolved_stage_title} {question}"
         md_chunks, _ = self.kb.search_markdown(md_query, k=4, stage_filter=stage_filter)
         meta["retrieval_ms"] = round((time.monotonic() - t_ret) * 1000, 1)
 
@@ -1052,17 +1056,22 @@ class PortfolioAssistantService:
                 messages.append(AIMessage(content=msg["content"]))
 
         stage_hint = ""
-        if active_ctx and active_ctx.get("stage_title"):
+        if active_ctx and (active_ctx.get("stage_title") or active_ctx.get("stage_index") is not None):
+            resolved_stage_title = active_ctx.get("stage_title") or f"Stage {active_ctx['stage_index'] + 1:02d}"
             stage_hint = (
                 f"\nFocused Architecture Component (validated project '{active_ctx['project_name']}'): "
-                f"Stage '{active_ctx['stage_title']}'"
-                + (f" (index {active_ctx['stage_index']})" if "stage_index" in active_ctx else "")
-                + ". Scope your answer strictly to this stage's documented inputs, outputs, responsibility, and engineering decisions; "
-                  "if this specific stage is not documented in Verified Portfolio Context, state that briefly without inventing details."
+                f"Stage '{resolved_stage_title}'"
+                + (
+                    f" (Stage {active_ctx['stage_index'] + 1:02d}, 0-based index {active_ctx['stage_index']})"
+                    if "stage_index" in active_ctx
+                    else ""
+                )
+                + ". Scope your answer to this stage's documented details; if dedicated stage documentation is marked unavailable in the context, "
+                  "state clearly what is not documented and summarize only the supported high-level project context without inventing stage-level implementation details."
             )
 
         user_prompt = (
-            f"Verified Portfolio Context:\n{full_context}\n\n"
+            f"Portfolio Knowledge Context:\n{full_context}\n\n"
             f"Resolved Question: {standalone_query}{stage_hint}\n"
             f"Original User Message: {question}"
         )
