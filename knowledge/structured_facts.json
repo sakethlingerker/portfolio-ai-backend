@@ -30,6 +30,7 @@
     "portfolio_url": "https://sakethlingerker.github.io/Portfolio/",
     "github_url": "https://github.com/sakethlingerker",
     "linkedin_url": "https://www.linkedin.com/in/sakethlingerker/",
+    "resume_url": "https://sakethlingerker.github.io/Portfolio/assets/Saketh_Lingerker_8688791352.pdf",
     "portfolio_response_sla": "Under 24 hours"
   },
   "career_status": {
@@ -111,7 +112,7 @@
     ],
     "working_knowledge": [
       "JavaScript (ES6+)", "HTML5", "CSS3", "Google Gemini API", "Groq API",
-      "Hugging Face Transformers", "NLTK / VADER / TextBlob", "PyTorch",
+      "NLTK / VADER / TextBlob", "JWT", "bcrypt", "SQLAlchemy", "PyTorch",
       "Stable Diffusion / CUDA", "Random Forest / XGBoost / SGDClassifier",
       "Docker", "GitHub Actions (CI/CD)", "AWS (EC2, ECR, S3, IAM)",
       "Power BI", "Chart.js", "Matplotlib", "Geopandas"
@@ -156,9 +157,9 @@
       "featured": true,
       "duration": "September 2025 – November 2025",
       "role": "Solo Developer",
-      "summary": "Full-stack Python and Flask web platform with SQLAlchemy/SQLite storage, PyJWT + Werkzeug role-based access control, multi-engine NLP sentiment classification (NLTK VADER, TextBlob, Hugging Face Transformers), WordCloud generation, and live Chart.js admin analytics.",
-      "tech_stack": ["Python", "Flask", "Flask-SQLAlchemy", "SQLite", "PyJWT", "Werkzeug", "NLTK VADER", "TextBlob", "Hugging Face Transformers", "Chart.js", "WordCloud", "HTML5", "CSS3", "JavaScript"],
-      "reported_metrics": "Portfolio reports 92% sentiment classification accuracy, 70% reduction in manual review time, and 500+ monthly feedback capacity.",
+      "summary": "Full-stack Python and Flask web platform with SQLAlchemy/SQLite storage, JWT + bcrypt RBAC (Guest, User, Admin), multi-engine NLP sentiment pipeline (NLTK VADER, TextBlob, and Custom Rules keyword fallback), emotion detection (Joy, Trust, Fear, Surprise, Sadness, Anger), topic extraction, 30-second auto-refresh Chart.js dashboard (8 chart types), WordCloud visuals, and CSV/PDF/JSON report exports.",
+      "tech_stack": ["Python", "Flask", "SQLAlchemy", "SQLite", "JWT", "bcrypt", "NLTK VADER", "TextBlob", "Custom Rules (keyword fallback)", "Chart.js", "WordCloud", "HTML5", "CSS3", "JavaScript"],
+      "reported_metrics": "Portfolio reports 92.3% sentiment accuracy, 1.8s analysis time, 2.5s dashboard load, 450 ms avg API response, and 75+ concurrent users.",
       "github_url": "https://github.com/sakethlingerker/Smart-Feedback-Collection-and-Analysis-System",
       "live_url": null
     },
@@ -169,7 +170,7 @@
       "featured": true,
       "duration": "January 2025 – February 2025 (~2 months)",
       "role": "Solo Developer",
-      "summary": "AI resume evaluator parsing PDFs with PyMuPDF (fitz) and querying Google Gemini (models/gemini-flash-latest) to generate ATS compatibility scores, missing keyword gap reports, and HR-style improvement recommendations.",
+      "summary": "AI resume evaluator whose Stage 01 pipeline extracts digital PDF text with PyMuPDF (fitz) (no scanned-PDF OCR support) before downstream Google Gemini (models/gemini-flash-latest) inference generates ATS compatibility scores, missing keyword gap reports, and HR-style improvement recommendations.",
       "tech_stack": ["Python", "PyMuPDF (fitz)", "Google Gemini (gemini-flash-latest)", "Streamlit", "Pandas"],
       "reported_metrics": "Portfolio reports 40% evaluation/shortlisting efficiency improvement across 500+ resumes analyzed.",
       "github_url": "https://github.com/sakethlingerker/Resume-Tracking",
@@ -195,9 +196,9 @@
       "featured": false,
       "duration": "~2 months",
       "role": "Solo Developer",
-      "summary": "TensorFlow/Keras neural network normalized with MinMaxScaler and served via a Flask REST endpoint (/predict) across 22 crop classes from 7 soil and climate inputs (N, P, K, temperature, humidity, soil pH, rainfall).",
+      "summary": "Crop recommendation/classification model (titled Crop Yield Prediction Model in the portfolio) using a TensorFlow/Keras neural network normalized with MinMaxScaler and served via a Flask REST endpoint (/predict) to classify 22 crop classes from 7 soil and climate inputs (N, P, K, temperature, humidity, soil pH, rainfall) rather than numerical yield tonnage regression.",
       "tech_stack": ["Python", "TensorFlow", "Keras", "Scikit-Learn (MinMaxScaler)", "Pandas", "NumPy", "Flask", "HTML5", "CSS3", "JavaScript"],
-      "reported_metrics": "Portfolio reports 97% prediction accuracy across 7 soil/weather features and 22 crop classes.",
+      "reported_metrics": "Portfolio reports 97% classification accuracy across 7 soil/weather features and 22 crop classes.",
       "github_url": "https://github.com/sakethlingerker/Minor-Project",
       "live_url": null
     },
@@ -352,6 +353,8 @@
   ],
   "strict_boundaries": [
     "No peer-reviewed journal/conference publications, patents, hackathon prizes, or upstream open-source maintainer PRs are claimed.",
+    "TCS Digital (Systems Engineer, off-campus offer, joining pending) is strictly separate from the college-partnered TCS iON Job Achiever training programme.",
+    "Training programs (iHub-Data, TCS iON Job Achiever) and Forage virtual job simulations (Deloitte, Tata Group) are never engineering projects.",
     "TCS iON Job Achiever Programme was a readiness training and assessment curriculum, not corporate employment.",
     "Deloitte and Tata Group credentials on Forage are virtual job simulations, not paid corporate internships.",
     "AWS credentials are course completion certificates, not proctored AWS Certified exam badges.",

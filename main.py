@@ -1,13 +1,17 @@
 import logging
 import os
+import threading
 import time
 import uuid
 from collections import defaultdict, deque
+from typing import Optional
+
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from dotenv import load_dotenv
+
 from conversation import PortfolioAssistantService
 
 # override=False ensures Render environment variables take precedence over local .env
@@ -20,18 +24,19 @@ logging.basicConfig(
 logger = logging.getLogger("portfolio_ai")
 
 app = FastAPI(
-    title="Saketh Lingerker Portfolio AI",
-    version="3.0.0",
+    title="NEXUS — Saketh Lingerker Portfolio AI",
+    version="3.1.0",
     docs_url="/docs",
     redoc_url=None,
 )
 
-# Restrict browser origins strictly to your portfolio and local dev servers
+# Restrict browser origins strictly to portfolio and local dev/preview servers
 ALLOWED_ORIGINS = [
     "https://sakethlingerker.github.io",
     "http://localhost:5500",
     "http://127.0.0.1:5500",
     "http://localhost:5173",
+    "http://localhost:4173",
 ]
 
 app.add_middleware(
@@ -41,35 +46,61 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
-# Sliding-window IP rate limiter (20 requests per 60 seconds)
+# Thread-safe sliding-window IP rate limiter (20 requests per 60 seconds)
 RATE_LIMIT_MAX = 20
 RATE_LIMIT_WINDOW = 60
 _ip_requests: dict[str, deque[float]] = defaultdict(deque)
+_rate_limit_lock = threading.Lock()
+_rate_limit_checks = 0
+
+
+def _prune_stale_ips_locked(now: float) -> None:
+    stale = [
+        ip for ip, dq in _ip_requests.items()
+        if not dq or (now - dq[-1] > RATE_LIMIT_WINDOW)
+    ]
+    for ip in stale:
+        del _ip_requests[ip]
 
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next):
+    global _rate_limit_checks
     if request.url.path == "/chat":
         client_ip = request.client.host if request.client else "unknown"
         now = time.time()
-        timestamps = _ip_requests[client_ip]
-        while timestamps and now - timestamps[0] > RATE_LIMIT_WINDOW:
-            timestamps.popleft()
-        if len(timestamps) >= RATE_LIMIT_MAX:
-            return JSONResponse(
-                status_code=429,
-                content={"detail": "Too many requests. Please wait a minute before asking another question."},
-            )
-        timestamps.append(now)
+        with _rate_limit_lock:
+            _rate_limit_checks += 1
+            if _rate_limit_checks % 50 == 0 or len(_ip_requests) > 256:
+                _prune_stale_ips_locked(now)
+            timestamps = _ip_requests[client_ip]
+            while timestamps and now - timestamps[0] > RATE_LIMIT_WINDOW:
+                timestamps.popleft()
+            if len(timestamps) >= RATE_LIMIT_MAX:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many requests. Please wait a minute before asking another question."},
+                )
+            timestamps.append(now)
     return await call_next(request)
 
 
 assistant_service = PortfolioAssistantService()
 
 
+class ChatContext(BaseModel):
+    page: Optional[str] = Field(default=None, max_length=120)
+    project_id: Optional[str] = Field(default=None, max_length=80)
+    project_title: Optional[str] = Field(default=None, max_length=160)
+    stage_index: Optional[int] = Field(default=None, ge=0, le=50)
+    stage_title: Optional[str] = Field(default=None, max_length=160)
+    stage_summary: Optional[str] = Field(default=None, max_length=500)
+
+
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=500)
-    session_id: str = Field(default="default-session", min_length=4, max_length=80)
+    session_id: Optional[str] = Field(default=None, min_length=4, max_length=80)
+    context: Optional[ChatContext] = None
 
 
 class ResetRequest(BaseModel):
@@ -86,16 +117,17 @@ class ChatResponse(BaseModel):
 def readiness_check():
     api_key_present = bool(os.getenv("GROQ_API_KEY"))
     docs_loaded = len(assistant_service.kb.docs) > 0
-    projects_loaded = len(assistant_service.kb.facts.get("projects", [])) == 10
-    healthy = api_key_present and docs_loaded and projects_loaded
+    projects_count = len(assistant_service.kb.facts.get("projects", []))
+    projects_loaded = projects_count == 10
 
-    if not healthy:
-        raise HTTPException(status_code=503, detail="Service dependencies not ready.")
+    if not (docs_loaded and projects_loaded):
+        raise HTTPException(status_code=503, detail="Knowledge base dependencies not ready.")
 
     return {
-        "status": "ready",
-        "projects_indexed": 10,
+        "status": "ready" if api_key_present else "degraded",
+        "projects_indexed": projects_count,
         "markdown_chunks": len(assistant_service.kb.docs),
+        "api_key_configured": api_key_present,
     }
 
 
@@ -106,9 +138,18 @@ def chat_endpoint(payload: ChatRequest):
     if not clean_q:
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
 
+    if payload.session_id is None:
+        session_id = uuid.uuid4().hex
+    else:
+        session_id = payload.session_id.strip()
+        if len(session_id) < 4:
+            raise HTTPException(status_code=400, detail="session_id must be at least 4 non-whitespace characters.")
+
+    ctx_dict = payload.context.model_dump() if payload.context is not None else None
+
     start = time.time()
     try:
-        answer, intent = assistant_service.answer(payload.session_id.strip(), clean_q)
+        answer, intent = assistant_service.answer(session_id, clean_q, context=ctx_dict)
         latency_ms = round((time.time() - start) * 1000, 1)
         logger.info(f"req={req_id} | intent={intent} | latency_ms={latency_ms}")
         return ChatResponse(answer=answer, intent=intent)
@@ -123,7 +164,10 @@ def chat_endpoint(payload: ChatRequest):
 
 @app.post("/reset")
 def reset_session(payload: ResetRequest):
-    assistant_service.sessions.reset(payload.session_id.strip())
+    session_id = payload.session_id.strip()
+    if len(session_id) < 4:
+        raise HTTPException(status_code=400, detail="session_id must be at least 4 non-whitespace characters.")
+    assistant_service.sessions.reset(session_id)
     return {"status": "reset"}
 
 

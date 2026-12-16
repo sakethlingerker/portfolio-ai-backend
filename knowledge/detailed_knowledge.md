@@ -56,11 +56,11 @@ The Vehicle Insurance MLOps Pipeline automates 6 stages:
 
 ## Smart Feedback Collection & Analysis System — Architecture & Decisions
 
-Built with Python and Flask (Flask-SQLAlchemy with SQLite, Flask-CORS, Flask-Login, Flask-Mail), the system implements role-based access control separating regular users from admins via HS256 PyJWT tokens and Werkzeug salted password hashing. Submitted feedback passes through a multi-engine NLP sentiment pipeline combining NLTK VADER, TextBlob polarity/subjectivity scoring, and Hugging Face Transformers support into Positive, Negative, or Neutral categories, feeding real-time Chart.js charts, WordCloud visuals, and CSV exports.
+Built with Python and Flask (SQLAlchemy with SQLite), the system implements role-based access control (`Guest`, `User`, `Admin`) using JWT tokens and bcrypt password hashing. Submitted feedback passes through a multi-engine NLP sentiment pipeline combining NLTK VADER, TextBlob, and Custom Rules (keyword fallback), alongside emotion detection (Joy, Trust, Fear, Surprise, Sadness, Anger) and topic extraction. Analytics are rendered on a 30-second auto-refresh dashboard using Chart.js (8 interactive chart types), WordCloud visuals, HTML5, CSS3, and JavaScript, with CSV, PDF, and JSON report exports. Reported metrics from the repository README: 92.3% sentiment accuracy, 1.8s analysis time, 2.5s dashboard load, 450 ms average API response, and 75+ concurrent users.
 
 ## ATS Resume Expert Pro — Architecture & Decisions
 
-Built in Python and Streamlit, ATS Resume Expert Pro extracts multi-section PDF resumes with PyMuPDF (fitz), compares resume content against pasted job descriptions, and queries Google Gemini (models/gemini-flash-latest via google-generativeai with @st.cache_data retry caching) to output ATS match percentages, missing keyword gaps, and HR-style bullet improvements.
+Built in Python and Streamlit, ATS Resume Expert Pro separates Stage 01 PDF extraction from downstream AI evaluation: Stage 01 parses digital PDF resumes using PyMuPDF (`fitz`) (without scanned-PDF OCR support), and downstream stages compare the extracted text against pasted job descriptions using Google Gemini (`models/gemini-flash-latest` via `google-generativeai` with `@st.cache_data` retry caching) to output ATS compatibility scores, missing keyword gap reports, and HR-style bullet improvements.
 
 ## AI Virtual Interior Designer — Architecture & Decisions
 
@@ -68,8 +68,8 @@ Built with PyTorch, Stable Diffusion, CUDA GPU acceleration (with automatic CPU 
 
 ## Crop Yield Prediction, Flight Fare, ClearView, Polyglot AI & Cloudcast
 
-- Crop Yield Prediction Model (Minor-Project): Normalizes 7 soil and climate inputs (N, P, K, temperature, humidity, soil pH, rainfall) with Scikit-Learn MinMaxScaler and serves a TensorFlow/Keras neural network supporting 22 crop classes via a Flask /predict endpoint.
+- Crop Yield Prediction Model (Minor-Project): Preserving the portfolio title "Crop Yield Prediction Model", the documented TensorFlow/Keras neural network performs 22-class crop classification/recommendation (rather than numerical yield tonnage regression) from 7 normalized soil and climate inputs (N, P, K, temperature, humidity, soil pH, rainfall) using Scikit-Learn MinMaxScaler and a Flask `/predict` endpoint.
 - Real-Time Flight Fare Prediction: Engineers temporal datetime features (journey day/month, departure/arrival hour & minute, duration, stops) plus OneHotEncoder carrier/route features trained on Random Forest and XGBoost ensembles (96.95% test R-squared), serialized with Joblib for Flask inference.
-- ClearView – Air Quality Insights: Cleans and normalizes multi-station pollutant telemetry (10+ pollutants across 100+ Indian cities) using Python, Pandas, NumPy, and Geopandas into Power BI dashboards and a Streamlit + Plotly explorer.
+- ClearView – Interactive Air Quality Insights (`github.com/sakethlingerker/ClearView-Interactive-Air-Quality-Insights`, live demo `https://air-quality-insight.streamlit.app/`): Cleans and normalizes multi-station pollutant telemetry (10+ pollutants across 100+ Indian cities) using Python, Pandas, NumPy, and Geopandas into Power BI dashboards and a Streamlit + Plotly + Matplotlib explorer.
 - Polyglot AI: Trains a Scikit-Learn SGDClassifier + CountVectorizer on Language_Detection.csv alongside deep-translator (GoogleTranslator) in Flask (/detect) and Streamlit across 10 languages (English, Portuguese, French, Spanish, German, Danish, Italian, Turkish, Arabic, Russian).
 - Cloudcast Weather App: Pure Vanilla ES6+ JavaScript, HTML5, and CSS3 weather app on GitHub Pages using async fetch() against the OpenWeather API with error handling and dynamic glassmorphic CSS custom properties.
