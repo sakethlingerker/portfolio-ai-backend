@@ -11,7 +11,7 @@ TEST_CASES = [
     ("s2", "achaa", [["got it"]], ["I don't have that information"]),
     ("s3", "what is ctc", [["cost to company", "cost-to-company"], ["not"]], []),
     ("s4", "show all 10 projects", [["enterprise-ready rag agent"], ["vehicle insurance mlops"], ["cloudcast weather app"]], ["| # |", "I don't have that information"]),
-    ("s5", "show all 110", [["enterprise-ready rag agent"], ["cloudcast weather app"]], ["I don't have that information"]),
+    ("s5", "how many projects", [["10"], ["enterprise-ready rag agent"], ["cloudcast weather app"]], ["I don't have that information"]),
     ("s6", "how many years of experience", [["6 months"], ["iiit hyderabad"]], ["1 year of", "12 months of", "one year of"]),
     ("s7", "notice period", [["tcs"], ["not"]], []),
     ("s8", "can he join immediately", [["tcs"], ["pending", "not specify", "not specified"]], ["I don't have specific information"]),

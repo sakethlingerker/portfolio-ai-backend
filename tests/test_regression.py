@@ -1,12 +1,17 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
 import sys
+import threading
+import time
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
+from groq import AuthenticationError, BadRequestError, InternalServerError, RateLimitError
+from langchain_core.runnables import RunnableLambda
 
 os.environ.setdefault("GROQ_API_KEY", "test-offline-dummy-key")
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -187,18 +192,17 @@ def test_injection_vs_technical_system_prompt_query(service):
 # ---------------------------------------------------------------------------
 def test_multi_intent_recruiter_query(service):
     query = "availability, target roles, location, and strongest projects"
-    reply, intent = service.answer("recruiter-1", query)
-    assert intent in {"CAREER_AND_EXPERIENCE", "GENERAL_PROFILE"}
-    assert "Hyderabad" in reply
+    reply, intent, meta = service.answer_with_meta("recruiter-1", query)
+    assert intent == "CAREER_AND_EXPERIENCE"
+    assert meta["execution_path"] == "deterministic"
+    assert len(service.llm.calls) == 0
+    assert "2026-02-09" in reply
     assert "TCS Digital" in reply
-
-    # Verify structured evidence passed to MockLLM includes all 3 domains and excludes Forage/TCS iON as projects
-    prompt_sent = service.llm.calls[-1][-1].content
-    assert "Hyderabad, Telangana, India" in prompt_sent
-    assert "Tata Consultancy Services (TCS Digital)" in prompt_sent
-    assert "target_roles" in prompt_sent
-    assert "Canonical Engineering Project Registry (10 Projects)" in prompt_sent
-    assert "Training programs (iHub-Data, TCS iON Job Achiever) and Forage virtual job simulations are NOT engineering projects" in prompt_sent
+    assert "Hyderabad, Telangana, India" in reply
+    assert "Software Engineer" in reply
+    assert "Enterprise-Ready RAG Agent" in reply
+    assert "Forage" not in reply
+    assert "iHub-Data" not in reply
 
 
 def test_skills_and_strongest_projects_multi_intent(service):
@@ -207,19 +211,64 @@ def test_skills_and_strongest_projects_multi_intent(service):
     assert primary == "PROJECT_DISCOVERY"
     assert "SKILLS" in secondary
 
-    reply, intent = service.answer("skills-proj-1", query)
+    reply, intent, meta = service.answer_with_meta("skills-proj-1", query)
     assert intent == "PROJECT_DISCOVERY"
-    assert reply
-    prompt_sent = service.llm.calls[-1][-1].content
-    assert "[PROJECT_DISCOVERY]" in prompt_sent
-    assert "[SKILLS]" in prompt_sent
-    assert "core_daily_strengths" in prompt_sent
-    assert "Enterprise-Ready RAG Agent" in prompt_sent
+    assert meta["execution_path"] == "deterministic"
+    assert len(service.llm.calls) == 0
+    assert "Core Daily Strengths" in reply
+    assert "Enterprise-Ready RAG Agent" in reply
+    assert "Smart Feedback Collection & Analysis System" in reply
 
     # Ensure pure tech-filtered project query stays strictly on PROJECT_DISCOVERY without SKILLS
     f_primary, f_secondary = service._detect_intents("which projects use flask")
     assert f_primary == "PROJECT_DISCOVERY"
     assert f_secondary == []
+    flask_projs = service.kb.discover_projects("which projects use flask")
+    assert [p["id"] for p in flask_projs] == [3, 6, 7, 9]
+    assert all("Flask" in p["tech_stack"] for p in flask_projs)
+
+
+def test_api_discovery_providers_and_consumers_deterministic(service):
+    for q in ("api projects", "api proects", "projects integrating apis"):
+        reply, intent, meta = service.answer_with_meta(f"api-{hash(q)}", q)
+        assert intent == "PROJECT_DISCOVERY"
+        assert meta["execution_path"] == "deterministic"
+        assert len(service.llm.calls) == 0
+        assert "REST API Development (Providers)" in reply
+        assert "External API Integration (Consumers)" in reply
+        assert "Smart Feedback Collection & Analysis System" in reply
+        assert "Crop Yield Prediction Model" in reply
+        assert "Polyglot AI" in reply
+        assert "Enterprise-Ready RAG Agent" in reply
+        assert "ATS Resume Expert Pro" in reply
+        assert "Cloudcast Weather App" in reply
+
+    # Flight Fare & ClearView must NOT be listed as REST API providers
+    providers_block = reply.split("External API Integration")[0]
+    assert "Flight Fare" not in providers_block
+    assert "ClearView" not in providers_block
+    assert "Vehicle Insurance MLOps" not in providers_block
+
+
+def test_comparison_deterministic_no_tables_vs_tradeoff_llm(service):
+    # Straightforward 2-project comparison -> deterministic bulleted Markdown, zero pipe tables
+    cmp_reply, cmp_intent, cmp_meta = service.answer_with_meta(
+        "cmp-1", "Compare his Enterprise RAG Agent and Vehicle Insurance MLOps projects"
+    )
+    assert cmp_intent == "PROJECT_DETAIL"
+    assert cmp_meta["execution_path"] == "deterministic"
+    assert len(service.llm.calls) == 0
+    assert "|" not in cmp_reply
+    assert "Enterprise-Ready RAG Agent" in cmp_reply
+    assert "Vehicle Insurance MLOps Pipeline" in cmp_reply
+
+    # Technical trade-off comparison -> must still invoke grounded LLM
+    _, tr_intent, tr_meta = service.answer_with_meta(
+        "cmp-2", "Compare the architectural trade-offs between Enterprise RAG Agent and Vehicle Insurance MLOps"
+    )
+    assert tr_intent == "PROJECT_DETAIL"
+    assert tr_meta["execution_path"] == "llm"
+    assert len(service.llm.calls) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -439,15 +488,363 @@ def test_clean_typography_sanitizes_html_and_broken_emphasis():
     raw = (
         "<think>internal</think>"
         "- Tech Stack*: Python, Flask<br/>"
+        "  - **Nested Bold:** *valid italic* item\n"
         "**Summary*: Builds APIs<br>"
+        "<div>Wrapped</div>"
         "*Note*: Keep valid italics intact.\n"
+        "Inline code `<br><div>Tech Stack*:</div>` must stay untouched.\n"
+        "```html\n"
+        "<div>Tech Stack*: <br></div>\n"
+        "```\n"
         "<https://github.com/sakethlingerker>"
     )
     cleaned = clean_typography(raw)
     assert "<think>" not in cleaned
-    assert "<br" not in cleaned.lower()
     assert "- **Tech Stack:** Python, Flask" in cleaned
+    assert "  - **Nested Bold:** *valid italic* item" in cleaned
     assert "**Summary:** Builds APIs" in cleaned
+    assert "<div>Wrapped</div>" not in cleaned
+    assert "Wrapped" in cleaned
     assert "*Note*: Keep valid italics intact." in cleaned
+    assert "`<br><div>Tech Stack*:</div>`" in cleaned
+    assert "```html\n<div>Tech Stack*: <br></div>\n```" in cleaned
     assert "https://github.com/sakethlingerker" in cleaned
     assert "<https://" not in cleaned
+
+
+# ---------------------------------------------------------------------------
+# 6. Concurrency, reset-during-in-flight race, privacy & 4xx/5xx fallback tests
+# ---------------------------------------------------------------------------
+def test_concurrent_sessions_and_reset_during_inflight(service):
+    entered_llm = threading.Event()
+    release_llm = threading.Event()
+
+    class DelayedLLM:
+        def invoke(self, messages):
+            entered_llm.set()
+            assert release_llm.wait(timeout=5.0)
+            return SimpleNamespace(content="Stale response for Enterprise RAG.")
+
+    service.llm = DelayedLLM()
+    service.fast_llm = DelayedLLM()
+
+    # 1. Start slow LLM call on session A, wait until it is inside LLM, then reset() mid-flight
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        fut_a = pool.submit(service.answer, "race-sess-a", "explain system prompt of enterprise rag")
+        assert entered_llm.wait(timeout=3.0)
+
+        # Verify no global lock blocks another session while session A is waiting in LLM
+        t0 = time.monotonic()
+        fast_reply, fast_intent = service.answer("race-sess-b", "show project 10")
+        elapsed = time.monotonic() - t0
+        assert fast_intent == "PROJECT_DETAIL"
+        assert "Cloudcast Weather App" in fast_reply
+        assert elapsed < 1.0
+
+        # Reset session A while its LLM call is still in flight
+        service.sessions.reset("race-sess-a")
+        release_llm.set()
+        reply_a, intent_a = fut_a.result(timeout=5.0)
+        assert intent_a == "PROJECT_DETAIL"
+        assert "Stale response" in reply_a
+
+    # Stale response must NOT resurrect cleared session A
+    snap_a = service.sessions.snapshot("race-sess-a")
+    assert snap_a.history == []
+    assert snap_a.last_topic == ""
+    assert snap_a.last_project_ids == []
+
+    # Mutating copy returned by sessions.get() must not affect internal store
+    snap_b_copy = service.sessions.get("race-sess-b")
+    snap_b_copy.history.append({"role": "user", "content": "tampered"})
+    assert len(service.sessions.snapshot("race-sess-b").history) == 2
+
+
+def test_concurrent_same_and_different_sessions_no_corruption(service):
+    def worker(idx: int):
+        sid = f"conc-{idx % 3}"
+        return service.answer(sid, "explain system prompt of enterprise rag")
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(worker, range(12)))
+
+    assert all(intent == "PROJECT_DETAIL" for _, intent in results)
+    for idx in range(3):
+        snap = service.sessions.snapshot(f"conc-{idx}")
+        assert len(snap.history) <= SessionManager.MAX_HISTORY
+        assert len(snap.history) % 2 == 0
+
+
+def test_restricted_credential_ids_and_phone_privacy(service):
+    restricted_ids = (
+        "RubyKoEwttXCc7pDv",
+        "ffNQ5dnLojDbCZyqH",
+        "4pc3JgG3CEuqSST9g",
+        "22071644909",
+        "26090211096",
+        "26090211144",
+    )
+    # 1. LLM retrieved context for certifications must never include raw IDs
+    cert_ctx, _ = service.kb.lookup_structured("CERTIFICATIONS", "tell me about his certifications")
+    md_chunks, _ = service.kb.search_markdown("TCS iON NQT Forage Deloitte Tata credential", k=4)
+    for raw_id in restricted_ids:
+        assert raw_id not in cert_ctx
+        assert all(raw_id not in chunk for chunk in md_chunks)
+
+    # 2. Deterministic certification answer AND LLM-routed certification prompt + reply never expose raw IDs
+    det_reply, _ = service.answer("priv-cert-det", "what scores did he get in NQT and GET IT?")
+    llm_reply, _ = service.answer("priv-cert-llm", "is Saketh AWS certified?")
+    prompt_sent = service.llm.calls[-1][-1].content
+    for raw_id in restricted_ids:
+        assert raw_id not in det_reply
+        assert raw_id not in prompt_sent
+        assert raw_id not in llm_reply
+
+    # 3. Phone number is excluded from LLM context unless explicitly requested
+    prof_ctx, _ = service.kb.lookup_structured("GENERAL_PROFILE", "tell me about his background")
+    assert '"phone"' not in prof_ctx
+    assert "+91-8688791352" not in prof_ctx
+    resume_ctx, _ = service.kb.lookup_structured("RESUME", "resume pdf")
+    assert "Saketh_Lingerker_8688791352.pdf" in resume_ctx
+    assert '"phone"' not in resume_ctx
+    phone_ctx, _ = service.kb.lookup_structured("CONTACT", "what is his phone number")
+    assert '"phone"' in phone_ctx
+    assert "+91-8688791352" in phone_ctx
+
+
+def test_proxy_xff_rate_limiting(client, monkeypatch):
+    # 1. Default TRUSTED_PROXY_HOPS=0 ignores spoofable X-Forwarded-For headers
+    monkeypatch.delenv("TRUSTED_PROXY_HOPS", raising=False)
+    for _ in range(main.RATE_LIMIT_MAX):
+        r = client.post(
+            "/chat",
+            json={"session_id": "xff-def", "question": "hii"},
+            headers={"X-Forwarded-For": "1.2.3.4, 203.0.113.9"},
+        )
+        assert r.status_code == 200
+    # Different XFF under hops=0 still hits the same request.client.host bucket
+    blocked_default = client.post(
+        "/chat",
+        json={"session_id": "xff-def-2", "question": "hii"},
+        headers={"X-Forwarded-For": "203.0.113.99"},
+    )
+    assert blocked_default.status_code == 429
+
+    # 2. With TRUSTED_PROXY_HOPS=1, select rightmost valid IP (ignore spoofed leftmost IP)
+    with main._rate_limit_lock:
+        main._ip_requests.clear()
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "1")
+    for idx in range(main.RATE_LIMIT_MAX):
+        r = client.post(
+            "/chat",
+            json={"session_id": f"xff-spoof-{idx}", "question": "hii"},
+            headers={"X-Forwarded-For": f"1.2.3.{idx}, 203.0.113.9"},
+        )
+        assert r.status_code == 200
+    # Rotating spoofed leftmost IP cannot bypass rate limit for 203.0.113.9
+    blocked_spoof = client.post(
+        "/chat",
+        json={"session_id": "xff-spoof-blocked", "question": "hii"},
+        headers={"X-Forwarded-For": "9.9.9.9, 203.0.113.9"},
+    )
+    assert blocked_spoof.status_code == 429
+
+    # Legitimate different visitor gets an independent bucket
+    other_user = client.post(
+        "/chat",
+        json={"session_id": "xff-other", "question": "hii"},
+        headers={"X-Forwarded-For": "1.2.3.4, 203.0.113.10"},
+    )
+    assert other_user.status_code == 200
+
+    # IPv6 canonicalization: 2001:0db8::1 and 2001:db8::1 share one bucket
+    for _ in range(main.RATE_LIMIT_MAX):
+        assert client.post(
+            "/chat",
+            json={"session_id": "v6-a", "question": "hii"},
+            headers={"X-Forwarded-For": "2001:0db8::1"},
+        ).status_code == 200
+    assert client.post(
+        "/chat",
+        json={"session_id": "v6-b", "question": "hii"},
+        headers={"X-Forwarded-For": "2001:db8::1"},
+    ).status_code == 429
+
+    # Malformed XFF & insufficient proxy-chain length fall back safely to request.client.host
+    with main._rate_limit_lock:
+        main._ip_requests.clear()
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "2")
+    for _ in range(main.RATE_LIMIT_MAX):
+        assert client.post(
+            "/chat",
+            json={"session_id": "short-chain", "question": "hii"},
+            headers={"X-Forwarded-For": "203.0.113.55"},
+        ).status_code == 200
+    assert client.post(
+        "/chat",
+        json={"session_id": "malformed", "question": "hii"},
+        headers={"X-Forwarded-For": "not-an-ip, bad-host"},
+    ).status_code == 429
+
+
+def test_clean_typography_pipe_table_br_safety():
+    raw = "| Col1 | Col2 |\n|---|---|\n| Line1<br>Line2 | ItemA<br/>ItemB |\nOutside<br>Break"
+    cleaned = clean_typography(raw)
+    assert "| Line1; Line2 | ItemA; ItemB |" in cleaned
+    assert "Outside\nBreak" in cleaned
+
+
+def test_stage_targeted_markdown_scoping(service):
+    # ATS Stage 01 must NOT retrieve downstream @st.cache_data caching text
+    ats_chunks, _ = service.kb.search_markdown(
+        "ATS Resume Expert Pro Stage 01",
+        stage_filter=("ATS Resume Expert Pro", "Stage 01: PDF Extraction", 1),
+    )
+    joined_ats = "\n".join(ats_chunks)
+    assert "PyMuPDF" in joined_ats
+    assert "cache_data" not in joined_ats
+
+    # ClearView Stage 06 retrieves verified Public UI scope with undocumented granular export/caching/latency note
+    cv_chunks, _ = service.kb.search_markdown(
+        "ClearView Stage 06",
+        stage_filter=("ClearView – Interactive Air Quality Insights", "Stage 06", 6),
+    )
+    joined_cv = "\n".join(cv_chunks)
+    assert "ClearView" in joined_cv
+    assert "Stage 06" in joined_cv
+    assert "undocumented" in joined_cv.lower()
+
+
+def test_session_generation_tokens_bounded_eviction_expiration_and_recreation():
+    mgr = SessionManager()
+    # 1. Many resets do not leak unbounded state or _epochs memory
+    for i in range(2500):
+        sid = f"reset-leak-{i}"
+        mgr.snapshot(sid)
+        mgr.reset(sid)
+    assert len(mgr._sessions) == 0
+    assert not hasattr(mgr, "_epochs")
+
+    # 2. Reset + recreation + late response completion
+    s_old = mgr.snapshot("recreate-me")
+    mgr.reset("recreate-me")
+    s_new = mgr.snapshot("recreate-me")
+    assert s_new.generation_token != s_old.generation_token
+    wrote_stale = mgr.record_turn(
+        "recreate-me", "old_q", "old_a",
+        last_topic="old", last_intent="PROJECT_DETAIL", last_project_ids=[1],
+        expected_generation=s_old.generation_token,
+    )
+    assert wrote_stale is False
+    assert mgr.snapshot("recreate-me").history == []
+
+    # 3. MAX_SESSIONS eviction + late response completion must not resurrect evicted session
+    evict_snap = mgr.snapshot("evict-target")
+    for idx in range(SessionManager.MAX_SESSIONS + 10):
+        mgr.snapshot(f"filler-{idx}")
+    assert len(mgr._sessions) <= SessionManager.MAX_SESSIONS
+    assert "evict-target" not in mgr._sessions
+    wrote_evicted = mgr.record_turn(
+        "evict-target", "q", "a",
+        last_topic="t", last_intent="PROJECT_DETAIL", last_project_ids=[1],
+        expected_generation=evict_snap.generation_token,
+    )
+    assert wrote_evicted is False
+    assert "evict-target" not in mgr._sessions
+
+    # 4. TTL expiration + late response completion must not resurrect expired session
+    exp_snap = mgr.snapshot("expire-target")
+    with mgr._lock:
+        mgr._sessions["expire-target"].updated_at -= (SessionManager.TTL_SECONDS + 10)
+    wrote_expired = mgr.record_turn(
+        "expire-target", "q", "a",
+        last_topic="t", last_intent="PROJECT_DETAIL", last_project_ids=[1],
+        expected_generation=exp_snap.generation_token,
+    )
+    assert wrote_expired is False
+    assert "expire-target" not in mgr._sessions
+
+
+def test_real_monotonic_deadline_caps_slow_providers_and_skips_late_write(service, monkeypatch):
+    monkeypatch.setattr(service, "PRIMARY_TIMEOUT_S", 0.4)
+    monkeypatch.setattr(service, "FALLBACK_TIMEOUT_S", 0.4)
+    monkeypatch.setattr(service, "TOTAL_INFERENCE_DEADLINE_S", 0.6)
+
+    recorded_timeouts = []
+
+    class SlowTimeoutClient:
+        def __init__(self, sleep_s: float):
+            self.sleep_s = sleep_s
+
+        def invoke(self, _messages, timeout=None):
+            recorded_timeouts.append(timeout)
+            time.sleep(self.sleep_s)
+            req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+            raise InternalServerError("slow timeout", response=httpx.Response(500, request=req), body=None)
+
+    service._llm_clients = [SlowTimeoutClient(0.25), SlowTimeoutClient(0.25), SlowTimeoutClient(0.25)]
+    service.llm = service._default_llm
+
+    t0 = time.monotonic()
+    reply, intent, meta = service.answer_with_meta("deadline-sess", "does he have mlops skills?")
+    elapsed = time.monotonic() - t0
+
+    assert intent == "DEADLINE_FALLBACK"
+    assert meta["execution_path"] == "deadline_exceeded"
+    assert "timed out" in reply.lower()
+    assert elapsed < 1.2
+    # Final fallback attempt timeout must be strictly capped below FALLBACK_TIMEOUT_S due to remaining budget
+    assert len(recorded_timeouts) >= 2
+    assert recorded_timeouts[-1] < 0.4
+    # Timed-out request must NOT commit a late session write
+    assert service.sessions.snapshot("deadline-sess").history == []
+
+
+def test_permanent_4xx_no_fallback_vs_transient_retry():
+    assert BadRequestError not in TRANSIENT_LLM_ERRORS
+    assert AuthenticationError not in TRANSIENT_LLM_ERRORS
+    assert RateLimitError in TRANSIENT_LLM_ERRORS
+    assert InternalServerError in TRANSIENT_LLM_ERRORS
+
+    def make_httpx_resp(status_code: int) -> httpx.Response:
+        req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+        return httpx.Response(status_code=status_code, request=req)
+
+    # 1. Permanent 400 BadRequestError must raise immediately without invoking fallback
+    fallback_calls = []
+
+    def bad_primary(_msgs):
+        raise BadRequestError("invalid model param", response=make_httpx_resp(400), body=None)
+
+    def ok_backup(_msgs):
+        fallback_calls.append("called")
+        return SimpleNamespace(content="backup")
+
+    chain_4xx = RunnableLambda(bad_primary).with_fallbacks(
+        [RunnableLambda(ok_backup)],
+        exceptions_to_handle=TRANSIENT_LLM_ERRORS,
+    )
+    with pytest.raises(BadRequestError):
+        chain_4xx.invoke([])
+    assert fallback_calls == []
+
+    # 2. Transient RateLimitError & InternalServerError DO trigger fallback
+    def rl_primary(_msgs):
+        raise RateLimitError("rate limited", response=make_httpx_resp(429), body=None)
+
+    chain_rl = RunnableLambda(rl_primary).with_fallbacks(
+        [RunnableLambda(ok_backup)],
+        exceptions_to_handle=TRANSIENT_LLM_ERRORS,
+    )
+    assert chain_rl.invoke([]).content == "backup"
+    assert len(fallback_calls) == 1
+
+    def ise_primary(_msgs):
+        raise InternalServerError("server error", response=make_httpx_resp(500), body=None)
+
+    chain_ise = RunnableLambda(ise_primary).with_fallbacks(
+        [RunnableLambda(ok_backup)],
+        exceptions_to_handle=TRANSIENT_LLM_ERRORS,
+    )
+    assert chain_ise.invoke([]).content == "backup"
+    assert len(fallback_calls) == 2

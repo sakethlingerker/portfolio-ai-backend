@@ -143,6 +143,7 @@ _BASE_QUERY_VOCAB = {
     "degree", "scores", "score", "british", "council", "credential", "credentials",
     "system", "prompt", "architecture", "stage", "stages", "pipeline", "model",
     "models", "deploy", "deployment", "working", "hiring", "recruiter", "hello",
+    "integrating", "integration", "integrated", "tradeoff", "tradeoffs", "provider", "consumer",
     "thanks", "thank", "please", "explain", "describe", "check", "built",
 }
 
@@ -328,7 +329,6 @@ class PortfolioKnowledgeEngine:
     def discover_projects(self, query: str) -> list[dict]:
         """Filters the canonical 10-project registry by technology, domain, or capability."""
         tokens = set(normalize_tokens(query, expand_synonyms=False))
-        norm_text = " ".join(normalize_tokens(query, expand_synonyms=False))
         projects = self.facts["projects"]
 
         if tokens & {"live", "demo", "demos", "deployed", "open", "url", "urls", "hosted"}:
@@ -338,12 +338,10 @@ class PortfolioKnowledgeEngine:
             return [p for p in projects if p.get("featured")]
 
         if "api" in tokens or "apis" in tokens or "rest" in tokens:
-            api_matches = []
-            for p in projects:
-                blob = f"{p['category']} {p['summary']} {' '.join(p['tech_stack'])}".lower()
-                if any(term in blob for term in ("api", "rest", "flask", "openweather", "groq", "gemini")):
-                    api_matches.append(p)
-            return api_matches
+            return [
+                p for p in projects
+                if p.get("api_role") in {"provider", "consumer", "both"}
+            ]
 
         if tokens & {"ml", "ai", "nlp", "dl", "genai"}:
             ml_matches = []
@@ -375,7 +373,18 @@ class PortfolioKnowledgeEngine:
 
         return matched if matched else projects
 
-    def search_markdown(self, query: str, k: int = 4) -> tuple[list[str], float]:
+    def search_markdown(
+        self,
+        query: str,
+        k: int = 4,
+        stage_filter: tuple[str, str, int | None] | None = None,
+    ) -> tuple[list[str], float]:
+        if stage_filter:
+            proj_name, stage_title, stage_index = stage_filter
+            targeted = self._search_stage_targeted(proj_name, stage_title, stage_index)
+            if targeted is not None:
+                return targeted, 1.0
+
         q_vec = self._to_tfidf(extract_features(query))
         scored = [
             (self._cosine(q_vec, d_vec), doc)
@@ -399,16 +408,79 @@ class PortfolioKnowledgeEngine:
 
         return selected, top_score
 
-    @staticmethod
-    def _sanitize_cert_record(cert: dict) -> dict:
-        """Removes raw registration/enrolment/user IDs from certification records."""
-        return {
-            "id": cert["id"],
-            "name": cert["name"],
-            "issuer": cert["issuer"],
-            "date": cert["date"],
-            "details": cert["details"],
-        }
+    def _search_stage_targeted(
+        self,
+        project_name: str,
+        stage_title: str,
+        stage_index: int | None = None,
+    ) -> list[str] | None:
+        """Extracts stage-specific Markdown lines for a validated project without dumping downstream stages."""
+        proj_prefix = re.split(r"\s+[–-]\s+", project_name)[0].lower()
+        proj_docs = [
+            d for d in self.docs
+            if proj_prefix in " ".join(d.metadata.values()).lower()
+            or proj_prefix in d.page_content.lower()
+        ]
+        if not proj_docs:
+            return None
+
+        title_tokens = [
+            t for t in re.findall(r"[a-z0-9]+", stage_title.lower())
+            if t not in {"stage", "step", "01", "02", "03", "04", "05", "06", "1", "2", "3", "4", "5", "6"} and len(t) >= 3
+        ]
+        stage_num = stage_index
+        if stage_num is None:
+            m_num = re.search(r"\bstage\s*0*(\d+)\b", stage_title.lower())
+            if m_num:
+                stage_num = int(m_num.group(1))
+
+        matched_blocks: list[str] = []
+        for doc in proj_docs:
+            header = " > ".join(doc.metadata.values())
+            lines = doc.page_content.splitlines()
+            is_combined_section = proj_prefix not in header.lower()
+
+            kept_lines: list[str] = []
+            in_target_proj = not is_combined_section
+            for line in lines:
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                if is_combined_section and stripped.startswith("- ") and not line.startswith("  "):
+                    in_target_proj = proj_prefix in stripped.lower()
+                    if in_target_proj:
+                        kept_lines.append(line)
+                    continue
+                if not in_target_proj:
+                    continue
+
+                low = stripped.lower()
+                num_match = False
+                if stage_num is not None:
+                    num_match = bool(
+                        re.search(rf"(?:^|\*\*)\s*stage\s*0*{stage_num}\b", low)
+                        or re.match(rf"^{stage_num}\.\s+", low)
+                    )
+                title_match = bool(title_tokens) and sum(1 for t in title_tokens if t in low) >= max(1, len(title_tokens) // 2 + len(title_tokens) % 2)
+                if num_match or title_match:
+                    kept_lines.append(line)
+
+            if kept_lines:
+                # For combined section, only count as matched if a stage line beyond the project header matched
+                if not is_combined_section or len(kept_lines) > 1 or any("stage" in l.lower() for l in kept_lines):
+                    matched_blocks.append(f"[{header}]\n" + "\n".join(kept_lines))
+
+        if matched_blocks:
+            return matched_blocks
+        return [f"[{project_name}]\nNo detailed documentation for '{stage_title}' is present in technical records."]
+
+    def _public_contact(self, query: str) -> dict:
+        """Excludes phone number from LLM context unless explicitly requested."""
+        contact = dict(self.facts["contact"])
+        raw_words = set(normalize_tokens(query, expand_synonyms=False))
+        if not (raw_words & {"phone", "number", "num", "call", "mobile"}):
+            contact.pop("phone", None)
+        return contact
 
     def _lookup_single_intent(
         self,
@@ -469,7 +541,7 @@ class PortfolioKnowledgeEngine:
         if intent == "RESUME":
             return json.dumps({
                 "resume_url": self.facts["contact"]["resume_url"],
-                "contact": self.facts["contact"],
+                "contact": self._public_contact(query),
                 "profile": {
                     "full_name": self.facts["profile"]["full_name"],
                     "headline": self.facts["profile"]["headline"],
@@ -481,7 +553,7 @@ class PortfolioKnowledgeEngine:
 
         if intent == "CONTACT":
             return json.dumps({
-                "contact": self.facts["contact"],
+                "contact": self._public_contact(query),
                 "career_status": self.facts["career_status"],
             }, indent=2), []
 
@@ -518,7 +590,7 @@ class PortfolioKnowledgeEngine:
         if intent == "GENERAL_PROFILE":
             return json.dumps({
                 "profile": self.facts["profile"],
-                "contact": self.facts["contact"],
+                "contact": self._public_contact(query),
                 "career_status": self.facts["career_status"],
                 "education": self.facts["education"],
                 "leadership": self.facts["leadership"],

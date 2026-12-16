@@ -5,5 +5,3 @@ groq==1.7.0
 langchain-text-splitters==1.2.0
 langchain-groq==1.2.1
 langchain-core==1.9.5
-httpx==0.29.0
-pytest==9.2.0
