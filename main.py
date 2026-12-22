@@ -27,8 +27,9 @@ logger = logging.getLogger("portfolio_ai")
 app = FastAPI(
     title="NEXUS — Saketh Lingerker Portfolio AI",
     version="3.1.0",
-    docs_url="/docs",
+    docs_url=None,
     redoc_url=None,
+    openapi_url=None,
 )
 
 # Restrict browser origins strictly to portfolio and local dev/preview servers
