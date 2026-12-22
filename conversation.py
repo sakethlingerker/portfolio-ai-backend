@@ -458,9 +458,10 @@ class PortfolioAssistantService:
         stage_idx = raw_context.get("stage_index")
         if isinstance(stage_idx, int) and 0 <= stage_idx <= 50:
             validated["stage_index"] = stage_idx
-        stage_title = raw_context.get("stage_title")
-        if isinstance(stage_title, str) and stage_title.strip():
-            validated["stage_title"] = re.sub(r"[\r\n]+", " ", stage_title).strip()[:120]
+        raw_stage_title = raw_context.get("stage_title")
+        valid_stage_title = self.kb.validate_stage_title(proj["id"], raw_stage_title)
+        if valid_stage_title:
+            validated["stage_title"] = valid_stage_title
         page = raw_context.get("page")
         if isinstance(page, str) and page.strip():
             validated["page"] = re.sub(r"[\r\n]+", " ", page).strip()[:80]
@@ -766,6 +767,28 @@ class PortfolioAssistantService:
         norm_q = " ".join(normalize_tokens(query, expand_synonyms=True))
         raw_words = set(normalize_tokens(query, expand_synonyms=False))
 
+        unlisted_terms = sorted(raw_words & {"kubernetes", "k8s", "rust", "golang", "terraform", "scala"})
+        if intent in {"PROJECT_DISCOVERY", "SKILLS"} and unlisted_terms:
+            docs_cloud = ", ".join(
+                s for s in self.kb.facts["skills"]["working_knowledge"]
+                if any(k in s.lower() for k in ("docker", "aws", "github actions"))
+            )
+            return (
+                f"**Unlisted Tools & Skills ({', '.join(t.upper() if t == 'k8s' else t.title() for t in unlisted_terms)})**\n\n"
+                "- Those tools are **not** documented in Saketh Lingerker's skill set or 10 canonical engineering projects.\n"
+                f"- **Documented Cloud & Engineering Skills:** Python, SQL, Flask, Streamlit, {docs_cloud}.",
+                None,
+            )
+
+        if intent == "CAREER_AND_EXPERIENCE" and (raw_words & {"deloitte", "tata", "forage"}) and (raw_words & {"intern", "internship", "internships", "paid", "work", "worked"}):
+            return (
+                "**Forage Virtual Job Simulations (Not Paid Corporate Internships)**\n\n"
+                "- **Deloitte (11 December 2025):** Completed a virtual job simulation via Forage covering Data Analysis and Forensic Technology (not a paid internship).\n"
+                "- **Tata Group (12 December 2025):** Completed a GenAI-Powered Data Analytics virtual job simulation via Forage covering EDA, risk profiling, and delinquency prediction (not a paid internship).\n"
+                "- His only documented research internship is at **IIIT Hyderabad's Speech Lab (LTRC)** (01 December 2024 – 31 May 2025).",
+                None,
+            )
+
         if secondary_intents:
             composed = self._compose_multi_intent_factual([intent, *secondary_intents], query)
             if composed:
@@ -971,12 +994,18 @@ class PortfolioAssistantService:
 
         can_short_circuit = (
             not is_followup
-            and not needs_reasoning
             and (
-                bool(secondary_intents)
-                or intent in {"CONTACT", "RESUME", "ALL_PROJECTS", "PROJECT_DISCOVERY", "GENERAL_PROFILE"}
-                or (intent == "CERTIFICATIONS" and is_exhaustive_list)
-                or (intent == "PROJECT_DETAIL" and len(matched_or_forced_pids) in {1, 2})
+                (intent in {"SKILLS", "PROJECT_DISCOVERY"} and bool(q_words & {"kubernetes", "k8s", "rust", "golang", "terraform", "scala"}))
+                or (intent == "CAREER_AND_EXPERIENCE" and bool(q_words & {"deloitte", "tata", "forage"}) and bool(q_words & {"intern", "internship", "internships", "paid", "work", "worked"}))
+                or (
+                    not needs_reasoning
+                    and (
+                        bool(secondary_intents)
+                        or intent in {"CONTACT", "RESUME", "ALL_PROJECTS", "PROJECT_DISCOVERY", "GENERAL_PROFILE"}
+                        or (intent == "CERTIFICATIONS" and is_exhaustive_list)
+                        or (intent == "PROJECT_DETAIL" and len(matched_or_forced_pids) in {1, 2})
+                    )
+                )
             )
         )
         if can_short_circuit:

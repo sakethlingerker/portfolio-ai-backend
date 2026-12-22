@@ -267,17 +267,26 @@ class PortfolioKnowledgeEngine:
             "document ingestion parsing": 1,
             "pdf upload pymupdf ingestion": 1,
             "recursive semantic chunking": 2,
+            "parent child recursive chunking": 2,
             "table to markdown recursive semantic chunking": 2,
+            "table to markdown parent child recursive chunking": 2,
             "dual vector indexing": 3,
+            "faiss vector indexing": 3,
             "faiss chromadb vector indexing": 3,
+            "sentence transformers faiss vector indexing": 3,
             "similarity retrieval context injection": 4,
             "similarity retrieval intent routing": 4,
+            "similarity retrieval keyword boost": 4,
             "similarity retriever context injector": 4,
+            "similarity retriever table figure keyword boost": 4,
             "llm inference generation": 5,
             "llm synthesis": 5,
             "groq llama 3 3 70b llm generator": 5,
+            "groq api llama 3 1 3 3 70b generator": 5,
             "grounded output citation verification": 6,
             "grounded verification ui": 6,
+            "source snippet rendering ui": 6,
+            "streamlit ui with page level source snippets": 6,
         },
         2: {
             "cloud data ingestion": 1,
@@ -295,10 +304,19 @@ class PortfolioKnowledgeEngine:
             "automated ci cd deployment": 6,
             "github actions ci cd to aws ec2 runner": 6,
         },
+        3: {
+            "pyjwt security werkzeug rbac layer": 3,
+            "jwt security bcrypt rbac layer": 3,
+            "sequential sentiment emotion pipeline": 4,
+            "multi engine sentiment emotion pipeline": 4,
+        },
         4: {
+            "cached pymupdf jpeg rendering": 1,
+            "stage 01 cached pymupdf jpeg rendering": 1,
             "digital pdf resume extraction": 1,
             "multi format pdf resume extraction": 1,
             "pdf extraction": 1,
+            "stage 01 pdf extraction": 1,
             "pdf resume ingestion pymupdf parsing": 1,
         },
         8: {
@@ -306,6 +324,31 @@ class PortfolioKnowledgeEngine:
             "streamlit public interactive exploration ui": 6,
         },
     }
+
+    def validate_stage_title(self, project_id: int, stage_title: str | None) -> str | None:
+        """Validates a client-supplied stage_title against canonical stages or known aliases."""
+        if not isinstance(stage_title, str) or not stage_title.strip():
+            return None
+        norm = self._normalize_stage_label(stage_title)
+        if not norm:
+            return None
+        proj = next((p for p in self.facts.get("projects", []) if p["id"] == project_id), None)
+        canonical_stages = proj.get("stages", []) if proj else []
+        for st_name in canonical_stages:
+            if self._normalize_stage_label(st_name) == norm:
+                return st_name
+        stripped = re.sub(r"^stage\s*0*\d+\s*", "", norm).strip()
+        if stripped:
+            for st_name in canonical_stages:
+                if self._normalize_stage_label(st_name) == stripped:
+                    return st_name
+        aliases = self._STAGE_TITLE_ALIASES.get(project_id, {})
+        stage_num = aliases.get(norm) or aliases.get(stripped)
+        if stage_num is not None:
+            if 1 <= stage_num <= len(canonical_stages):
+                return canonical_stages[stage_num - 1]
+            return re.sub(r"[\r\n]+", " ", stage_title).strip()[:120]
+        return None
 
     def _parse_project_sections(self, md_text: str) -> dict[int, dict]:
         """Indexes per-project architecture sections from detailed_knowledge.md without cross-project bleed."""
@@ -507,7 +550,7 @@ class PortfolioKnowledgeEngine:
                 if p.get("api_role") in {"provider", "consumer", "both"}
             ]
 
-        if tokens & {"ml", "ai", "nlp", "dl", "genai"}:
+        if "ml" in tokens or "ai" in tokens or "nlp" in tokens or "dl" in tokens or "genai" in tokens:
             ml_matches = []
             for p in projects:
                 blob = f"{p['category']} {p['summary']} {' '.join(p['tech_stack'])}".lower()
@@ -516,7 +559,7 @@ class PortfolioKnowledgeEngine:
                     for term in (
                         "machine learning", "deep learning", "nlp", "generative ai",
                         "mlops", "scikit-learn", "tensorflow", "pytorch", "rag",
-                        "vader", "xgboost", "random forest", "sgdclassifier",
+                        "vader", "extratreesregressor", "random forest", "sgdclassifier",
                     )
                 ):
                     ml_matches.append(p)
