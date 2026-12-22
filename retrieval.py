@@ -91,10 +91,11 @@ EXPLICIT_PROJECT_TRIGGERS: dict[int, list[str]] = {
         "interior designer",
     ],
     6: [
+        "crop recommendation system",
+        "crop recommendation",
         "crop yield prediction model",
         "crop yield prediction",
         "crop yield",
-        "crop recommendation",
     ],
     7: [
         "real time flight fare prediction",
@@ -333,6 +334,7 @@ class PortfolioKnowledgeEngine:
             h2_blocks.append((current_h1, current_h2, current_lines))
 
         combined_prefixes = [
+            (6, "crop recommendation"),
             (6, "crop yield"),
             (7, "real-time flight fare"),
             (8, "clearview"),
@@ -347,7 +349,7 @@ class PortfolioKnowledgeEngine:
             header = f"{h1} > {h2}"
             h2_low = h2.lower()
 
-            if "crop yield prediction, flight fare" in h2_low:
+            if "crop recommendation system, flight fare" in h2_low or "crop yield prediction, flight fare" in h2_low:
                 cur_pid: int | None = None
                 for line in lines:
                     stripped = line.strip()
