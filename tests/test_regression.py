@@ -62,11 +62,11 @@ class MockLLM:
             )
         if "flask" in resolved_q:
             return SimpleNamespace(
-                content="- Projects using **Flask**: Smart Feedback Collection & Analysis System, Crop Yield Prediction Model, Real-Time Flight Fare Prediction, Polyglot AI."
+                content="- Projects using **Flask**: Smart Feedback Collection & Analysis System, Crop Recommendation System, Real-Time Flight Fare Prediction, Polyglot AI."
             )
         if "api" in resolved_q:
             return SimpleNamespace(
-                content="- API-powered projects include Enterprise-Ready RAG Agent, Smart Feedback, ATS Resume Expert Pro, Crop Yield Prediction Model, Flight Fare Prediction, Polyglot AI, and Cloudcast Weather App."
+                content="- API-powered projects include Enterprise-Ready RAG Agent, Smart Feedback, ATS Resume Expert Pro, Crop Recommendation System, Flight Fare Prediction, Polyglot AI, and Cloudcast Weather App."
             )
         return SimpleNamespace(content="Grounded response based on verified portfolio context.")
 
@@ -237,7 +237,7 @@ def test_api_discovery_providers_and_consumers_deterministic(service):
         assert "REST API Development (Providers)" in reply
         assert "External API Integration (Consumers)" in reply
         assert "Smart Feedback Collection & Analysis System" in reply
-        assert "Crop Yield Prediction Model" in reply
+        assert "Crop Recommendation System" in reply
         assert "Polyglot AI" in reply
         assert "Enterprise-Ready RAG Agent" in reply
         assert "ATS Resume Expert Pro" in reply
@@ -449,11 +449,11 @@ def test_knowledge_data_integrity_and_redaction(service):
     assert "Hugging Face" not in detail_md.split("## Smart Feedback")[1].split("## ATS Resume")[0]
     assert "Werkzeug" not in detail_md.split("## Smart Feedback")[1].split("## ATS Resume")[0]
 
-    # Crop Yield (Project 6) & ATS Resume Expert Pro (Project 4) clarifications
+    # Crop Recommendation System (Project 6) & ATS Resume Expert Pro (Project 4) clarifications
     p4 = next(p for p in facts["projects"] if p["id"] == 4)
     assert "no scanned-pdf ocr" in p4["summary"].lower()
     p6 = next(p for p in facts["projects"] if p["id"] == 6)
-    assert p6["name"] == "Crop Yield Prediction Model"
+    assert p6["name"] == "Crop Recommendation System"
     assert "22 crop classes" in p6["summary"].lower()
 
     # Zero broken sakethlinger/ URLs across project files
@@ -874,20 +874,20 @@ _DOCUMENTED_EXACT_STAGES = {
     (2, 4): ("5. Docker Containerization", ("4. Model Training", "6. Automated CI/CD")),
     (2, 5): ("6. Automated CI/CD Deployment", ("5. Docker Containerization", "4. Model Training")),
     (4, 0): ("Stage 01 — PDF Extraction", ("@st.cache_data", "Downstream Stages")),
-    (8, 5): ("Stage 06 — Public Interactive Exploration Web UI", ("Crop Yield Prediction Model", "Real-Time Flight Fare Prediction")),
+    (8, 5): ("Stage 06 — Public Interactive Exploration Web UI", ("Crop Recommendation System", "Real-Time Flight Fare Prediction")),
 }
 
 _PROJECT_ISOLATION_FORBIDDEN = {
-    1: ("Vehicle Insurance MLOps", "ATS Resume Expert", "Crop Yield"),
+    1: ("Vehicle Insurance MLOps", "ATS Resume Expert", "Crop Recommendation"),
     2: ("Enterprise-Ready RAG", "ATS Resume Expert", "ClearView"),
-    3: ("Enterprise-Ready RAG", "ATS Resume Expert", "Crop Yield"),
+    3: ("Enterprise-Ready RAG", "ATS Resume Expert", "Crop Recommendation"),
     4: ("Enterprise-Ready RAG", "Vehicle Insurance MLOps", "ClearView"),
-    5: ("Enterprise-Ready RAG", "Smart Feedback", "Crop Yield"),
+    5: ("Enterprise-Ready RAG", "Smart Feedback", "Crop Recommendation"),
     6: ("Real-Time Flight Fare", "ClearView", "Polyglot AI", "Cloudcast Weather"),
-    7: ("Crop Yield Prediction", "ClearView", "Polyglot AI", "Cloudcast Weather"),
-    8: ("Crop Yield Prediction", "Real-Time Flight Fare", "Polyglot AI", "Cloudcast Weather"),
-    9: ("Crop Yield Prediction", "Real-Time Flight Fare", "ClearView", "Cloudcast Weather"),
-    10: ("Crop Yield Prediction", "Real-Time Flight Fare", "ClearView", "Polyglot AI"),
+    7: ("Crop Recommendation System", "ClearView", "Polyglot AI", "Cloudcast Weather"),
+    8: ("Crop Recommendation System", "Real-Time Flight Fare", "Polyglot AI", "Cloudcast Weather"),
+    9: ("Crop Recommendation System", "Real-Time Flight Fare", "ClearView", "Cloudcast Weather"),
+    10: ("Crop Recommendation System", "Real-Time Flight Fare", "ClearView", "Polyglot AI"),
 }
 
 
@@ -962,14 +962,14 @@ def test_stage_context_end_to_end_prompt_scoping_and_no_blanket_assurances(servi
     assert "Verified Portfolio Context:" not in prompt_s5
     assert "Portfolio Knowledge Context:" in prompt_s5
 
-    # 2. Crop Yield Stage 06 (0-based stage_index=5) surfaces missing stage doc notice + high-level summary
+    # 2. Crop Recommendation Stage 06 (0-based stage_index=5) surfaces missing stage doc notice + high-level summary
     service.answer_with_meta(
         "crop-s6",
-        "Explain Stage 06 of Crop Yield Prediction Model",
+        "Explain Stage 06 of Crop Recommendation System",
         context={
             "page": "projects",
             "project_id": "6",
-            "project_title": "Crop Yield Prediction Model",
+            "project_title": "Crop Recommendation System",
             "stage_index": 5,
             "stage_title": "Crop Advisory Web Interface",
         },

@@ -151,7 +151,7 @@
   },
   {
     "project_id": 6,
-    "project_name": "Crop Yield Prediction Model",
+    "project_name": "Crop Recommendation System",
     "stages": [
       {
         "stage_index": 0,
