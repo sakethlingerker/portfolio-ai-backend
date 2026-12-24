@@ -1,7 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
+import logging
 import os
 from pathlib import Path
+import re
 import sys
 import threading
 import time
@@ -25,7 +27,13 @@ from conversation import (  # noqa: E402
     TRANSIENT_LLM_ERRORS,
     clean_typography,
 )
+from prompts import SYSTEM_PROMPT, build_system_prompt, load_structured_facts  # noqa: E402
 from retrieval import normalize_text  # noqa: E402
+
+
+PHONE_PATTERN = re.compile(
+    r"(?:\+\d{1,3}[\s-]?)?(?!\d{4}-\d{2}-\d{2})(?<!\d)\d(?:[\s-]?\d){8,13}(?!\d)"
+)
 
 
 class MockLLM:
@@ -34,7 +42,7 @@ class MockLLM:
     def __init__(self):
         self.calls: list[list] = []
 
-    def invoke(self, messages):
+    def invoke(self, messages, timeout=None):
         self.calls.append(messages)
         user_msg = messages[-1].content if messages else ""
         lower = user_msg.lower()
@@ -163,7 +171,7 @@ def test_deterministic_specific_responses(service):
     ans_resume, intent_resume = service.answer("det-3", "resume pdf")
     assert intent_resume == "RESUME"
     assert "Saketh_Lingerker_Resume.pdf" in ans_resume
-    assert "REDACTED" not in ans_resume
+    assert not PHONE_PATTERN.search(ans_resume)
     assert "ATS Resume Expert Pro" not in ans_resume
 
     ans_loc, intent_loc = service.answer("det-4", "where is he based")
@@ -192,12 +200,13 @@ def test_injection_vs_technical_system_prompt_query(service):
 # 2. Multi-intent recruiter query
 # ---------------------------------------------------------------------------
 def test_multi_intent_recruiter_query(service):
+    facts = load_structured_facts()
     query = "availability, target roles, location, and strongest projects"
     reply, intent, meta = service.answer_with_meta("recruiter-1", query)
     assert intent == "CAREER_AND_EXPERIENCE"
     assert meta["execution_path"] == "deterministic"
     assert len(service.llm.calls) == 0
-    assert "2026-02-09" in reply
+    assert facts["metadata"]["last_verified_at"] in reply
     assert "TCS Digital" in reply
     assert "Hyderabad, Telangana, India" in reply
     assert "Software Engineer" in reply
@@ -282,8 +291,8 @@ def test_resume_followup_continuity(service):
     assert i2 == "RESUME"
     assert "Saketh_Lingerker_Resume.pdf" in r1
     assert "Saketh_Lingerker_Resume.pdf" in r2
-    assert "REDACTED" not in r1
-    assert "REDACTED" not in r2
+    assert not PHONE_PATTERN.search(r1)
+    assert not PHONE_PATTERN.search(r2)
     assert "ATS Resume Expert Pro" not in r2
 
 
@@ -438,7 +447,8 @@ def test_knowledge_data_integrity_and_redaction(service):
 
     # Contact resume_url
     assert facts["contact"]["resume_url"] == "https://sakethlingerker.github.io/Portfolio/assets/Saketh_Lingerker_Resume.pdf"
-    assert "REDACTED" not in facts["contact"]["resume_url"]
+    assert "phone" not in facts["contact"]
+    assert not PHONE_PATTERN.search(facts["contact"]["resume_url"])
 
     # Smart Feedback (Project 3) verified stack & sequential fallback
     p3 = next(p for p in facts["projects"] if p["id"] == 3)
@@ -460,7 +470,8 @@ def test_knowledge_data_integrity_and_redaction(service):
     p6 = next(p for p in facts["projects"] if p["id"] == 6)
     assert p6["name"] == "Crop Recommendation System"
     assert "22 crop classes" in p6["summary"].lower()
-    assert "0.9485" in p6["summary"]
+    expected_p6_metric = re.search(r"0\.\d+", p6["reported_metrics"]).group(0)
+    assert expected_p6_metric in p6["summary"]
 
     # Zero broken sakethlinger/ URLs across project files
     for rel in (
@@ -526,7 +537,7 @@ def test_concurrent_sessions_and_reset_during_inflight(service):
     release_llm = threading.Event()
 
     class DelayedLLM:
-        def invoke(self, messages):
+        def invoke(self, messages, timeout=None):
             entered_llm.set()
             assert release_llm.wait(timeout=5.0)
             return SimpleNamespace(content="Stale response for Enterprise RAG.")
@@ -606,17 +617,17 @@ def test_restricted_credential_ids_and_phone_privacy(service):
         assert raw_id not in prompt_sent
         assert raw_id not in llm_reply
 
-    # 3. Phone number is excluded from LLM context unless explicitly requested
+    # 3. Phone number is omitted from structured_facts.json and never exposed in any LLM context
     prof_ctx, _ = service.kb.lookup_structured("GENERAL_PROFILE", "tell me about his background")
     assert '"phone"' not in prof_ctx
-    assert "REDACTED" not in prof_ctx
+    assert not PHONE_PATTERN.search(prof_ctx)
     resume_ctx, _ = service.kb.lookup_structured("RESUME", "resume pdf")
     assert "Saketh_Lingerker_Resume.pdf" in resume_ctx
-    assert "REDACTED" not in resume_ctx
     assert '"phone"' not in resume_ctx
+    assert not PHONE_PATTERN.search(resume_ctx)
     phone_ctx, _ = service.kb.lookup_structured("CONTACT", "what is his phone number")
-    assert '"phone"' in phone_ctx
-    assert "REDACTED" in phone_ctx
+    assert '"phone"' not in phone_ctx
+    assert not PHONE_PATTERN.search(phone_ctx)
 
 
 def test_proxy_xff_rate_limiting(client, monkeypatch):
@@ -1069,3 +1080,247 @@ def test_unlisted_skills_and_forage_deterministic_abstention(service):
     assert forage_meta["execution_path"] == "deterministic"
     assert len(service.llm.calls) == 0
     assert "not a paid internship" in forage_reply.lower()
+
+
+# ---------------------------------------------------------------------------
+# 9. Step 1 sync & P0 fixes: session_id, phone privacy, dynamic prompt, deadlines
+# ---------------------------------------------------------------------------
+def test_chat_returns_and_roundtrips_session_id_across_paths(client, monkeypatch):
+    # 1. Fast path without session_id generates a non-empty session_id
+    r_fast = client.post("/chat", json={"question": "hii"})
+    assert r_fast.status_code == 200
+    fast_body = r_fast.json()
+    assert isinstance(fast_body["session_id"], str) and len(fast_body["session_id"]) >= 4
+
+    # 2. Reusing returned session_id on LLM path round-trips the exact same ID
+    r_llm = client.post(
+        "/chat",
+        json={"session_id": fast_body["session_id"], "question": "explain system prompt of enterprise rag"},
+    )
+    assert r_llm.status_code == 200
+    assert r_llm.json()["session_id"] == fast_body["session_id"]
+
+    # 3. Abstention path returns non-empty session_id
+    monkeypatch.setattr(main.assistant_service.kb, "lookup_structured", lambda *a, **kw: ("", []))
+    monkeypatch.setattr(main.assistant_service.kb, "search_markdown", lambda *a, **kw: ([], 0.0))
+    r_abstain = client.post("/chat", json={"session_id": "abstain-sess", "question": "xylophone quantum flux"})
+    assert r_abstain.status_code == 200
+    assert r_abstain.json()["intent"] == "LOW_RELEVANCE_ABSTAIN"
+    assert r_abstain.json()["session_id"] == "abstain-sess"
+
+    # 4. Internal error path returns 502 with session_id preserved
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("simulated internal failure")
+
+    monkeypatch.setattr(main.assistant_service, "answer_with_meta", boom)
+    r_err = client.post("/chat", json={"session_id": "err-sess-1", "question": "anything"})
+    assert r_err.status_code == 502
+    assert r_err.json()["session_id"] == "err-sess-1"
+
+
+def test_phone_privacy_fast_path_and_multi_intent_no_keyerror(client, service):
+    facts = load_structured_facts()
+    email = facts["contact"]["email"]
+    linkedin = facts["contact"]["linkedin_url"]
+
+    # 1. Direct phone query via POST /chat returns 200 via privacy fast path (0 LLM calls)
+    resp = client.post("/chat", json={"question": "what is his phone number"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert email in body["answer"]
+    assert linkedin in body["answer"]
+    assert not PHONE_PATTERN.search(body["answer"])
+    assert len(main.assistant_service.llm.calls) == 0
+
+    reply, intent, meta = service.answer_with_meta("phone-fast", "what is his phone number")
+    assert intent == "CONTACT"
+    assert meta["execution_path"] == "fast_path"
+    assert email in reply
+    assert linkedin in reply
+    assert not PHONE_PATTERN.search(reply)
+    assert len(service.llm.calls) == 0
+
+    # 2. Negative tests: technical mobile/cell/call queries must NOT hit phone fast path
+    for neg_q in (
+        "Does Saketh have mobile development experience?",
+        "What is in the Jupyter cell of his MLOps repo?",
+        "What is a system call?",
+        "explain call stack in his project",
+        "what does on-call mean",
+    ):
+        neg_reply, _, neg_meta = service.answer_with_meta(f"neg-{abs(hash(neg_q))}", neg_q)
+        assert neg_meta["execution_path"] != "fast_path"
+        assert "phone number is not shared" not in neg_reply.lower()
+
+    # 3. Compound query reaches multi-intent deterministic path with availability + contact info
+    multi_reply, multi_intent, multi_meta = service.answer_with_meta(
+        "phone-multi", "availability, email, and phone number"
+    )
+    assert multi_intent == "CAREER_AND_EXPERIENCE"
+    assert multi_meta["execution_path"] == "deterministic"
+    assert "TCS Digital" in multi_reply
+    assert "Availability" in multi_reply
+    assert email in multi_reply
+    assert linkedin in multi_reply
+    assert "not shared publicly" in multi_reply.lower()
+    assert not PHONE_PATTERN.search(multi_reply)
+
+    # 4. Absent portfolio_response_sla omits SLA instead of defaulting
+    orig_contact = dict(service.kb.facts["contact"])
+    try:
+        service.kb.facts["contact"].pop("portfolio_response_sla", None)
+        no_sla_contact, _, _ = service.answer_with_meta("no-sla-1", "get in touch")
+        assert "response sla" not in no_sla_contact.lower()
+        assert "under 24 hours" not in no_sla_contact.lower()
+    finally:
+        service.kb.facts["contact"] = orig_contact
+
+
+def test_dynamic_system_prompt_injection_and_no_stale_metrics():
+    synthetic_facts = {
+        "projects": [
+            {
+                "id": 99,
+                "name": "Synthetic Benchmark Engine",
+                "reported_metrics": "Exact F1 = 0.7319, Latency = 42.5 ms",
+                "secret_internal_note": "MUST_NOT_LEAK_RAW_JSON",
+            }
+        ],
+        "experience_and_training": [
+            {
+                "type": "Academic Research Internship",
+                "organization": "Synthetic Lab",
+                "duration": "Jan 2025 – Jun 2025",
+                "key_findings": "Synthetic accuracy 88.88% across 12,345 frames.",
+            }
+        ],
+    }
+    synthetic_prompt = build_system_prompt(synthetic_facts)
+    assert "Project #99 — Synthetic Benchmark Engine: Exact F1 = 0.7319, Latency = 42.5 ms" in synthetic_prompt
+    assert "Synthetic accuracy 88.88% across 12,345 frames." in synthetic_prompt
+    assert "MUST_NOT_LEAK_RAW_JSON" not in synthetic_prompt
+
+    live_facts = load_structured_facts()
+    live_facts_raw = json.dumps(live_facts)
+    for proj in live_facts["projects"]:
+        assert proj["name"] in SYSTEM_PROMPT
+        assert proj["reported_metrics"] in SYSTEM_PROMPT
+    for stale_metric in ("0.9485", "0.9696", "0.8699"):
+        if stale_metric not in live_facts_raw:
+            assert stale_metric not in SYSTEM_PROMPT
+
+
+def test_followup_rewrite_deadline_reserve_skip_and_exception_logging(service, monkeypatch, caplog):
+    # Seed session with an active topic and no last_project_ids so anaphora hits fast_llm rewrite
+    service.sessions.record_turn(
+        "rewrite-sess",
+        "tell me about his IIIT Hyderabad research",
+        "He worked on rVAD 2.0 and WhisperX.",
+        last_topic="IIIT Hyderabad Speech Lab research",
+        last_intent="CAREER_AND_EXPERIENCE",
+        last_project_ids=[],
+    )
+    snap = service.sessions.snapshot("rewrite-sess")
+
+    # 1. Remaining = 20.0s -> fast_llm timeout capped at min(3.0, 20.0 - 12.0) = 3.0s
+    recorded_timeouts = []
+
+    class CapturingFastLLM:
+        def invoke(self, _msgs, timeout=None):
+            recorded_timeouts.append(timeout)
+            return SimpleNamespace(content="What were the metrics of his IIIT Hyderabad research?")
+
+    service.fast_llm = CapturingFastLLM()
+    monkeypatch.setattr(time, "monotonic", lambda: 100.0)
+    rewritten, is_fu, _, _ = service._resolve_followup(
+        "what about its metrics?", snap, deadline=120.0
+    )
+    assert is_fu is True
+    assert "metrics" in rewritten.lower()
+    assert recorded_timeouts == [3.0]
+
+    # 2. Remaining = 13.2s -> min(3.0, 13.2 - 12.0) = 1.2s passed directly to fast_llm
+    recorded_timeouts.clear()
+    monkeypatch.setattr(time, "monotonic", lambda: 106.8)
+    service._resolve_followup("what about its metrics?", snap, deadline=120.0)
+    assert len(recorded_timeouts) == 1
+    assert recorded_timeouts[0] == pytest.approx(1.2, abs=1e-6)
+
+    # 3. Remaining = 12.4s -> (12.4 - 12.0) = 0.4s < 0.5s -> skip fast_llm, fall back to original query
+    recorded_timeouts.clear()
+    monkeypatch.setattr(time, "monotonic", lambda: 107.6)
+    fallback_q, is_fu_skip, _, _ = service._resolve_followup(
+        "what about its metrics?", snap, deadline=120.0
+    )
+    assert is_fu_skip is True
+    assert recorded_timeouts == []
+    assert "what about its metrics?" in fallback_q
+
+    # 4. fast_llm exception is logged explicitly and falls back to original query
+    class FailingFastLLM:
+        def invoke(self, _msgs, timeout=None):
+            raise RuntimeError("simulated fast_llm failure")
+
+    service.fast_llm = FailingFastLLM()
+    monkeypatch.setattr(time, "monotonic", lambda: 100.0)
+    with caplog.at_level(logging.WARNING, logger="portfolio_ai"):
+        err_q, is_fu_err, _, _ = service._resolve_followup(
+            "what about its metrics?", snap, deadline=120.0
+        )
+    assert is_fu_err is True
+    assert "what about its metrics?" in err_q
+    assert any("RuntimeError" in rec.message for rec in caplog.records)
+
+
+def test_main_generation_buffer_skips_llm_when_no_budget_remains(service, monkeypatch):
+    # 1. With TOTAL_INFERENCE_DEADLINE_S=22.0, buffer=1.0s, min_budget=0.5s:
+    #    remaining=1.4s -> budget=0.4s < 0.5s -> LLM must NOT be called
+    called = []
+
+    class RecordingBudgetLLM:
+        def invoke(self, _msgs, timeout=None):
+            called.append(timeout)
+            return SimpleNamespace(content="Grounded response.")
+
+    service.llm = RecordingBudgetLLM()
+    monkeypatch.setattr(time, "monotonic", lambda: 100.0)
+    reply, intent, meta = service.answer_with_meta(
+        "buf-sess-skip", "does he have mlops skills?", deadline=101.4
+    )
+    assert intent == "DEADLINE_FALLBACK"
+    assert meta["execution_path"] == "deadline_exceeded"
+    assert "timed out" in reply.lower()
+    assert called == []
+
+    # 2. remaining=1.6s -> budget=0.6s >= 0.5s -> LLM called with timeout=0.6s
+    monkeypatch.setattr(time, "monotonic", lambda: 100.0)
+    ok_reply, ok_intent, ok_meta = service.answer_with_meta(
+        "buf-sess-ok", "does he have mlops skills?", deadline=101.6
+    )
+    assert ok_intent == "SKILLS"
+    assert ok_meta["execution_path"] == "llm"
+    assert ok_reply == "Grounded response."
+    assert len(called) == 1
+    assert called[0] == pytest.approx(0.6, abs=1e-6)
+
+
+def test_empty_question_validation_and_health_compat(client):
+    # Empty/whitespace questions return 400 validation error (excluded from ChatResponse.session_id)
+    r_empty = client.post("/chat", json={"session_id": "empty-sess", "question": "   "})
+    assert r_empty.status_code == 400
+
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    health = resp.json()
+    assert health["projects_indexed"] == 10
+    assert health["markdown_chunks"] > 0
+
+    expected_fields = {
+        "page",
+        "project_id",
+        "project_title",
+        "stage_index",
+        "stage_title",
+        "stage_summary",
+    }
+    assert expected_fields.issubset(set(main.ChatContext.model_fields.keys()))

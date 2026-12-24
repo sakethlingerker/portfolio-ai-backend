@@ -1,7 +1,13 @@
-venv/
+.vscode/
+MY_COMPLETE_PORTFOLIO_NOTES/
 .env
+.env.*
+!.env.example
+venv/
+.venv*/
 __pycache__/
 *.pyc
+.pytest_cache/
 audit_report*.md
 test_*.html
 index_snippet.html

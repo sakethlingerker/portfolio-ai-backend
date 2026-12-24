@@ -142,6 +142,7 @@ class ResetRequest(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     intent: str
+    session_id: str
 
 
 @app.get("/")
@@ -165,6 +166,7 @@ def readiness_check():
 
 @app.post("/chat", response_model=ChatResponse)
 def chat_endpoint(payload: ChatRequest):
+    deadline = time.monotonic() + assistant_service.TOTAL_INFERENCE_DEADLINE_S
     req_id = uuid.uuid4().hex[:8]
     clean_q = payload.question.strip()
     if not clean_q:
@@ -180,7 +182,12 @@ def chat_endpoint(payload: ChatRequest):
     ctx_dict = payload.context.model_dump() if payload.context is not None else None
 
     try:
-        answer, intent, meta = assistant_service.answer_with_meta(session_id, clean_q, context=ctx_dict)
+        answer, intent, meta = assistant_service.answer_with_meta(
+            session_id,
+            clean_q,
+            context=ctx_dict,
+            deadline=deadline,
+        )
         logger.info(
             "req=%s | intent=%s | path=%s | retrieval_ms=%s | inference_ms=%s | attempts=%s | fallbacks=%s | total_ms=%s",
             req_id,
@@ -192,12 +199,15 @@ def chat_endpoint(payload: ChatRequest):
             meta["fallback_count"],
             meta["total_ms"],
         )
-        return ChatResponse(answer=answer, intent=intent)
+        return ChatResponse(answer=answer, intent=intent, session_id=session_id)
     except Exception as exc:
         logger.error("req=%s | error=%s", req_id, type(exc).__name__)
-        raise HTTPException(
+        return JSONResponse(
             status_code=502,
-            detail="The AI assistant encountered a temporary issue. Please try again or email saketh1805@gmail.com.",
+            content={
+                "detail": "The AI assistant encountered a temporary issue. Please try again or email saketh1805@gmail.com.",
+                "session_id": session_id,
+            },
         )
 
 

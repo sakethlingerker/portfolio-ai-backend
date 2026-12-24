@@ -1,5 +1,6 @@
 from collections import Counter
 from dataclasses import dataclass, field
+import logging
 from pathlib import Path
 import re
 import threading
@@ -13,6 +14,8 @@ from prompts import SYSTEM_PROMPT
 from retrieval import PortfolioKnowledgeEngine, normalize_text, normalize_tokens
 
 load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env", override=False)
+
+logger = logging.getLogger("portfolio_ai")
 
 TRANSIENT_LLM_ERRORS = (
     RateLimitError,
@@ -117,7 +120,11 @@ class SessionState:
 
 
 class SessionManager:
-    """Thread-safe in-memory TTL store with unique non-reusable generation tokens."""
+    """Thread-safe in-memory TTL store with unique non-reusable generation tokens.
+
+    Single-worker V1 limitation: session state lives strictly in process memory,
+    resets on server restart or redeploy, and is not shared across multiple workers.
+    """
 
     MAX_SESSIONS = 500
     TTL_SECONDS = 1800
@@ -216,6 +223,11 @@ class PortfolioAssistantService:
     PRIMARY_TIMEOUT_S = 10.0
     FALLBACK_TIMEOUT_S = 10.0
     TOTAL_INFERENCE_DEADLINE_S = 22.0
+    FAST_REWRITE_MAX_TIMEOUT_S = 3.0
+    GENERATION_RESERVE_S = 12.0
+    FAST_REWRITE_MIN_TIMEOUT_S = 0.5
+    MAIN_GEN_BUFFER_S = 1.0
+    MIN_ATTEMPT_BUDGET_S = 0.5
 
     def __init__(self):
         self.kb = PortfolioKnowledgeEngine()
@@ -284,6 +296,39 @@ class PortfolioAssistantService:
             return (
                 "OUT_OF_SCOPE",
                 "I'm NEXUS — Portfolio Intelligence, designed specifically to answer questions about Saketh Lingerker's portfolio, projects, research, and skills rather than roleplay, general coding, or off-topic requests. Would you like to explore his AI projects or IIIT Hyderabad research?",
+            )
+
+        has_other_domain_cue = bool(
+            re.search(
+                r"\b(?:availability|available|offer|tcs|target|role|roles|location|based|"
+                r"project|projects|skill|skills|experience|internship|intern|training|"
+                r"education|cgpa|cert|certification|certifications|resume|cv|leadership|"
+                r"email|mail|linkedin|github|portfolio|jupyter|notebook|notebooks|"
+                r"android|ios|app|apps|development|developer|design|ui|mlops)\b",
+                q_clean,
+            )
+        )
+        is_explicit_phone_phrase = bool(
+            re.search(
+                r"\b(?:phone\s*(?:no|number)?|telephone\s*(?:no|number)?|contact\s*(?:no|number)|"
+                r"mobile\s*(?:no|number)|cell\s*(?:phone|number)|whatsapp\s*(?:no|number)|ph\s*no)\b",
+                q_clean,
+            )
+            or re.search(r"\b(?:his|sakeths?)\s+(?:phone|mobile|whatsapp|cell|number)\b", q_clean)
+            or re.search(
+                r"\b(?:can\s+i\s+call|call\s+(?:him|saketh|me)|dial\s+(?:his|sakeths?|the)\s+(?:phone|number|mobile))\b",
+                q_clean,
+            )
+            or q_clean in {"num", "his number", "sakeths number", "what is his number", "whats his number"}
+        )
+        if is_explicit_phone_phrase and not has_other_domain_cue:
+            contact = self.kb.facts.get("contact", {})
+            email = contact.get("email", "saketh1805@gmail.com")
+            linkedin = contact.get("linkedin_url", "https://www.linkedin.com/in/sakethlingerker/")
+            return (
+                "CONTACT",
+                f"Saketh Lingerker's phone number is not shared publicly for privacy. "
+                f"You can reach him via email at {email} or connect on LinkedIn ({linkedin}).",
             )
 
         if q_clean in {
@@ -428,10 +473,6 @@ class PortfolioAssistantService:
 
         return (candidates[0], candidates[1:])
 
-    def _detect_intent(self, query: str) -> str:
-        primary, _ = self._detect_intents(query)
-        return primary
-
     @staticmethod
     def _extract_ordinal_index(question: str) -> int | None:
         q_clean = re.sub(r"[^\w\s]", "", question.lower()).strip()
@@ -472,6 +513,7 @@ class PortfolioAssistantService:
         question: str,
         session: SessionState,
         validated_context: dict | None = None,
+        deadline: float | None = None,
     ) -> tuple[str, bool, list[int] | None, list[int] | None]:
         """Resolves follow-ups cleanly while allowing explicit topic/domain switches."""
         q_clean = re.sub(r"[^\w\s]", "", question.lower()).strip()
@@ -593,13 +635,36 @@ class PortfolioAssistantService:
                 f"Recent History:\n{recent_turns}\n"
                 f"Follow-up: {question}"
             )
+            effective_deadline = (
+                deadline
+                if deadline is not None
+                else (time.monotonic() + self.TOTAL_INFERENCE_DEADLINE_S)
+            )
+            remaining = effective_deadline - time.monotonic()
+            rewrite_timeout = min(
+                self.FAST_REWRITE_MAX_TIMEOUT_S,
+                remaining - self.GENERATION_RESERVE_S,
+            )
+            if rewrite_timeout < self.FAST_REWRITE_MIN_TIMEOUT_S:
+                logger.info(
+                    "Skipping fast_llm follow-up rewrite: insufficient budget (remaining_s=%.2f).",
+                    remaining,
+                )
+                return f"{session.last_topic} — {question}", True, None, None
+
             try:
-                res = self.fast_llm.invoke([HumanMessage(content=rewrite_prompt)])
+                res = self.fast_llm.invoke(
+                    [HumanMessage(content=rewrite_prompt)],
+                    timeout=rewrite_timeout,
+                )
                 rewritten = clean_typography(res.content)
                 if 3 <= len(rewritten) <= 250:
                     return rewritten, True, None, None
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(
+                    "fast_llm follow-up rewrite failed (%s); falling back to original query.",
+                    type(exc).__name__,
+                )
             return f"{session.last_topic} — {question}", True, None, None
 
         return normalize_text(question), False, None, None
@@ -740,16 +805,25 @@ class PortfolioAssistantService:
             sections.append("\n".join(proj_lines))
 
         if "CONTACT" in intents:
-            c = facts["contact"]
+            c = facts.get("contact", {})
+            email = c.get("email", "saketh1805@gmail.com")
+            portfolio_url = c.get("portfolio_url", "https://sakethlingerker.github.io/Portfolio/")
+            sla = c.get("portfolio_response_sla")
+            portfolio_line = f"- **Portfolio:** {portfolio_url}" + (f" (response SLA: {sla})" if sla else "")
+            github_url = c.get("github_url", "https://github.com/sakethlingerker")
+            linkedin_url = c.get("linkedin_url", "https://www.linkedin.com/in/sakethlingerker/")
             contact_lines = [
                 "**Contact & Profiles**",
-                f"- **Email:** {c['email']}",
-                f"- **Portfolio:** {c['portfolio_url']} (response SLA: {c['portfolio_response_sla']})",
-                f"- **GitHub:** {c['github_url']}",
-                f"- **LinkedIn:** {c['linkedin_url']}",
+                f"- **Email:** {email}",
+                portfolio_line,
+                f"- **GitHub:** {github_url}",
+                f"- **LinkedIn:** {linkedin_url}",
             ]
             if raw_words & {"phone", "number", "num", "call", "mobile"}:
-                contact_lines.insert(2, f"- **Phone:** {c['phone']}")
+                contact_lines.insert(
+                    2,
+                    f"- **Phone:** Not shared publicly; contact via email ({email}) or LinkedIn ({linkedin_url}).",
+                )
             sections.append("\n".join(contact_lines))
 
         if not sections:
@@ -867,16 +941,25 @@ class PortfolioAssistantService:
             return "\n".join(lines), None
 
         if intent == "CONTACT":
-            c = self.kb.facts["contact"]
+            c = self.kb.facts.get("contact", {})
+            email = c.get("email", "saketh1805@gmail.com")
+            portfolio_url = c.get("portfolio_url", "https://sakethlingerker.github.io/Portfolio/")
+            sla = c.get("portfolio_response_sla")
+            portfolio_line = f"- **Portfolio:** {portfolio_url}" + (f" (response SLA: {sla})" if sla else "")
+            github_url = c.get("github_url", "https://github.com/sakethlingerker")
+            linkedin_url = c.get("linkedin_url", "https://www.linkedin.com/in/sakethlingerker/")
             lines = [
                 "**Saketh Lingerker — Contact & Profiles:**",
-                f"- **Email:** {c['email']}",
-                f"- **Portfolio:** {c['portfolio_url']} (response SLA: {c['portfolio_response_sla']})",
-                f"- **GitHub:** {c['github_url']}",
-                f"- **LinkedIn:** {c['linkedin_url']}",
+                f"- **Email:** {email}",
+                portfolio_line,
+                f"- **GitHub:** {github_url}",
+                f"- **LinkedIn:** {linkedin_url}",
             ]
             if raw_words & {"phone", "number", "num", "call", "mobile"}:
-                lines.insert(2, f"- **Phone:** {c['phone']}")
+                lines.insert(
+                    2,
+                    f"- **Phone:** Not shared publicly; contact via email ({email}) or LinkedIn ({linkedin_url}).",
+                )
             return "\n".join(lines), None
 
         if intent == "GENERAL_PROFILE":
@@ -891,11 +974,18 @@ class PortfolioAssistantService:
 
     def _invoke_with_deadline(self, messages: list, deadline: float) -> tuple[object, int, int]:
         """Executes LLM call across primary + fallback providers within a shared monotonic deadline."""
+        has_full_budget_scale = (
+            self.TOTAL_INFERENCE_DEADLINE_S > self.MAIN_GEN_BUFFER_S + self.MIN_ATTEMPT_BUDGET_S
+        )
+        buffer_s = self.MAIN_GEN_BUFFER_S if has_full_budget_scale else 0.0
+        min_budget = self.MIN_ATTEMPT_BUDGET_S if has_full_budget_scale else 0.1
+
         if self.llm is not self._default_llm:
             remaining = deadline - time.monotonic()
-            if remaining <= 0.05:
+            budget = remaining - buffer_s
+            if budget < min_budget:
                 raise TimeoutError("Total inference deadline exceeded before invocation.")
-            res = self.llm.invoke(messages)
+            res = self.llm.invoke(messages, timeout=budget)
             if time.monotonic() > deadline:
                 raise TimeoutError("Total inference deadline exceeded.")
             return res, 1, 0
@@ -905,22 +995,25 @@ class PortfolioAssistantService:
         fallbacks = 0
         for idx, client in enumerate(self._llm_clients):
             remaining = deadline - time.monotonic()
-            if remaining <= 0.2:
+            budget = remaining - buffer_s
+            if budget < min_budget:
                 raise TimeoutError("Total inference deadline exceeded.") from last_exc
             cap = self.PRIMARY_TIMEOUT_S if idx == 0 else self.FALLBACK_TIMEOUT_S
-            attempt_timeout = min(cap, remaining)
+            attempt_timeout = min(cap, budget)
             attempted += 1
             if idx > 0:
                 fallbacks += 1
             try:
-                try:
-                    res = client.invoke(messages, timeout=attempt_timeout)
-                except TypeError:
-                    res = client.invoke(messages)
+                res = client.invoke(messages, timeout=attempt_timeout)
                 if time.monotonic() > deadline:
                     raise TimeoutError("Total inference deadline exceeded.")
                 return res, attempted, fallbacks
             except TRANSIENT_LLM_ERRORS as exc:
+                logger.warning(
+                    "LLM provider attempt %d failed (%s).",
+                    attempted,
+                    type(exc).__name__,
+                )
                 last_exc = exc
                 if time.monotonic() > deadline:
                     raise TimeoutError("Total inference deadline exceeded.") from exc
@@ -937,8 +1030,14 @@ class PortfolioAssistantService:
         session_id: str,
         question: str,
         context: dict | None = None,
+        deadline: float | None = None,
     ) -> tuple[str, str, dict]:
         t_start = time.monotonic()
+        effective_deadline = (
+            deadline
+            if deadline is not None
+            else (t_start + self.TOTAL_INFERENCE_DEADLINE_S)
+        )
         meta = {
             "retrieval_ms": 0.0,
             "inference_ms": 0.0,
@@ -961,7 +1060,10 @@ class PortfolioAssistantService:
 
         # Step 2: Anchor follow-ups & validated context
         standalone_query, is_followup, followup_pids, followup_cert_ids = self._resolve_followup(
-            question, session, validated_context=validated_ctx
+            question,
+            session,
+            validated_context=validated_ctx,
+            deadline=effective_deadline,
         )
 
         # Step 3: Multi-intent classification
@@ -1106,15 +1208,15 @@ class PortfolioAssistantService:
         )
         messages.append(HumanMessage(content=user_prompt))
 
-        deadline = t_start + self.TOTAL_INFERENCE_DEADLINE_S
         t_inf = time.monotonic()
         try:
-            response, attempted, fallbacks = self._invoke_with_deadline(messages, deadline)
+            response, attempted, fallbacks = self._invoke_with_deadline(messages, effective_deadline)
             meta["attempted_models"] = attempted
             meta["fallback_count"] = fallbacks
             meta["inference_ms"] = round((time.monotonic() - t_inf) * 1000, 1)
             reply = clean_typography(response.content)
-        except RateLimitError:
+        except RateLimitError as exc:
+            logger.warning("Main LLM inference hit rate limit (%s).", type(exc).__name__)
             meta["inference_ms"] = round((time.monotonic() - t_inf) * 1000, 1)
             meta["execution_path"] = "rate_limit"
             meta["total_ms"] = round((time.monotonic() - t_start) * 1000, 1)
@@ -1124,7 +1226,8 @@ class PortfolioAssistantService:
                 "RATE_LIMIT_FALLBACK",
                 meta,
             )
-        except TimeoutError:
+        except TimeoutError as exc:
+            logger.warning("Main LLM inference exceeded deadline (%s).", type(exc).__name__)
             meta["inference_ms"] = round((time.monotonic() - t_inf) * 1000, 1)
             meta["execution_path"] = "deadline_exceeded"
             meta["total_ms"] = round((time.monotonic() - t_start) * 1000, 1)

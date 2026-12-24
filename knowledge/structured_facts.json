@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "last_verified_at": "2026-02-09",
-    "verification_note": "Dates and scores verified against Saketh Lingerker's official certificates, scorecards, and portfolio records up to 09 February 2026."
+    "last_verified_at": "2026-04-01",
+    "verification_note": "Dates, metrics, and repository implementations synchronized against verified certificates, scorecards, and hardened project repositories."
   },
   "profile": {
     "full_name": "Saketh Lingerker",
@@ -17,7 +17,7 @@
     "engineering_principles": [
       "Grounded Systems Over Hype: Designing software around measurable latency, accuracy thresholds, clean REST APIs, and deterministic error handling.",
       "Modularity & Clean Contracts: Separating data ingestion, ML inference, backend routing, authentication, and UI layers into independent modules.",
-      "Quantifiable Evaluation: Validating systems using frame-level F1 scores, confusion-matrix error reductions, test-set R-squared scores, and CI/CD checks.",
+      "Quantifiable Evaluation: Validating systems using frame-level F1 scores, confusion-matrix error reductions, held-out R-squared/Macro-F1 scores, and CI/CD checks.",
       "Active Frontier (Agentic AI): Focusing on task decomposition, structured tool calling, reflection and repair loops, and grounded action outputs."
     ],
     "target_roles": [
@@ -30,7 +30,6 @@
   },
   "contact": {
     "email": "saketh1805@gmail.com",
-    "phone": "REDACTED",
     "portfolio_url": "https://sakethlingerker.github.io/Portfolio/",
     "github_url": "https://github.com/sakethlingerker",
     "linkedin_url": "https://www.linkedin.com/in/sakethlingerker/",
@@ -64,14 +63,14 @@
       "institution": "Sri Gayatri Junior College",
       "completed": "March 2021",
       "grade": "94.4%",
-      "notes": "Board name and campus city are not specified."
+      "notes": "Board name and campus city are not specified in portfolio records."
     },
     {
       "degree": "Secondary School (10th Class)",
       "institution": "Vaishnavi High School",
       "completed": "March 2019",
       "grade": "GPA 9.5 / 10.0",
-      "notes": "Board name and city are not specified."
+      "notes": "Board name and city are not specified in portfolio records."
     }
   ],
   "experience_and_training": [
@@ -79,7 +78,7 @@
       "type": "Academic Research Internship",
       "title": "Research Intern (AI/ML & Speech Signal Processing)",
       "organization": "IIIT Hyderabad — Speech Lab, Language Technologies Research Center (LTRC)",
-      "duration": "01 December 2024 – 31 May 2025 (6 months)",
+      "duration": "Dec 2024 – May 2025 (01 December 2024 – 31 May 2025, 6 months)",
       "supervisor": "Prof. Chiranjeevi Yarra (Assistant Professor, LTRC)",
       "team_context": "5-member research team",
       "research_topic": "Multimodal Multi-Video Question and Answering (VAD, ASR forced alignment, QA, Video Stitching)",
@@ -127,27 +126,29 @@
       "JavaScript (ES6+)",
       "HTML5",
       "CSS3",
+      "FastAPI / Starlette",
       "Google Gemini API",
       "Groq API",
       "NLTK / VADER / TextBlob",
-      "Werkzeug / PyJWT",
+      "Werkzeug / PyJWT / PBKDF2-HMAC-SHA256",
       "SQLAlchemy",
       "PyTorch",
       "Stable Diffusion / CUDA",
-      "Random Forest / XGBoost / SGDClassifier",
+      "Scikit-Learn Pipelines (ExtraTreesRegressor, SGDClassifier, MLPClassifier, SMOTEENN)",
       "Docker",
       "GitHub Actions (CI/CD)",
       "AWS (EC2, ECR, S3, IAM)",
       "Power BI",
       "Chart.js",
       "Matplotlib",
+      "Plotly",
       "Geopandas",
       "SciPy",
       "STFT / MFCC"
     ],
     "foundational_or_basic": [
       "MongoDB (Basic — self-rated on resume)",
-      "TensorFlow / Keras (Basic — self-rated on resume)",
+      "TensorFlow / Keras (Basic — self-rated on resume & iHub-Data training)",
       "C",
       "React",
       "Node.js",
@@ -195,15 +196,15 @@
       "featured": true,
       "duration": "~3 months",
       "role": "Solo Developer",
-      "summary": "6-stage automated ML pipeline covering MongoDB Atlas ingestion, YAML schema validation, Scikit-Learn feature transformation, S3 benchmark-gated model promotion, Docker packaging to AWS ECR, and GitHub Actions CI/CD deployment onto an AWS EC2 self-hosted runner.",
+      "summary": "6-stage automated ML pipeline covering MongoDB Atlas ingestion, YAML schema validation, Scikit-Learn feature transformation with leak-free SMOTEENN applied strictly to the training split, S3 benchmark-gated model promotion, FastAPI/Starlette-compatible serving, Docker packaging to AWS ECR, and GitHub Actions CI/CD deployment onto an AWS EC2 self-hosted runner.",
       "tech_stack": [
         "Python",
-        "Jupyter Notebook",
-        "Shell",
+        "FastAPI / Starlette",
         "Docker",
         "MongoDB Atlas",
         "YAML Schema",
         "Scikit-Learn",
+        "SMOTEENN",
         "Pandas",
         "NumPy",
         "AWS S3",
@@ -212,9 +213,9 @@
         "AWS IAM",
         "GitHub Actions"
       ],
-      "reported_metrics": "Portfolio reports an 85% reduction in deployment time across a 6-stage automated pipeline.",
+      "reported_metrics": "Leak-free SMOTEENN applied strictly on the training split across a 6-stage automated FastAPI/Docker/GitHub Actions CI pipeline.",
       "api_role": "none",
-      "api_details": "Uses MongoDB Atlas and AWS SDK connectors (S3, ECR, EC2, IAM); HTTP inference service route format (REST vs. form) is not specified in verified records.",
+      "api_details": "FastAPI/Starlette-compatible web application with MongoDB Atlas and AWS SDK connectors (S3, ECR, EC2, IAM).",
       "github_url": "https://github.com/sakethlingerker/MLOPS-Project",
       "live_url": null,
       "stages": [
@@ -271,15 +272,15 @@
       "featured": true,
       "duration": "January 2025 – February 2025 (~2 months)",
       "role": "Solo Developer",
-      "summary": "Streamlit resume evaluator whose Stage 01 (input_pdf_setup) uses @st.cache_data and PyMuPDF (fitz) get_pixmap() to render up to 3 PDF pages to JPEG images, forwarding page 1 (pdf_content[0]) and the target job description to Google Gemini (models/gemini-flash-latest) with @st.cache_data retry caching for ATS feedback.",
+      "summary": "Streamlit resume evaluator whose Stage 01 (input_pdf_setup) uses @st.cache_data and PyMuPDF (fitz) get_pixmap() to render multi-page (up to 3 pages) PDF resumes to JPEG images for multi-page PDF analysis alongside the target job description using Google Gemini (models/gemini-flash-latest) with @st.cache_data retry caching for ATS feedback.",
       "tech_stack": [
         "Python",
         "PyMuPDF (fitz)",
-        "Google Gemini (gemini-flash-latest)",
+        "Google Gemini (models/gemini-flash-latest)",
         "Streamlit",
         "Pandas"
       ],
-      "reported_metrics": "Cached PyMuPDF JPEG page rendering and retry-wrapped Google Gemini Flash multimodal page-1 evaluation.",
+      "reported_metrics": "Cached PyMuPDF multi-page (up to 3 pages) JPEG rendering and retry-wrapped Google Gemini Flash (models/gemini-flash-latest) multimodal evaluation.",
       "api_role": "consumer",
       "api_details": "Consumes Google Gemini API (models/gemini-flash-latest) from a Streamlit interface.",
       "github_url": "https://github.com/sakethlingerker/Resume-Tracking",
@@ -299,7 +300,7 @@
       "featured": false,
       "duration": "~2 months",
       "role": "Solo Developer",
-      "summary": "Generative interior design tool built with PyTorch, Stable Diffusion, CUDA GPU acceleration (with CPU fallback), and Streamlit supporting 6 room types, 5 architectural styles, and 30+ combinations with material cost estimates.",
+      "summary": "Generative interior design tool built with PyTorch, Stable Diffusion, CUDA GPU acceleration (with CPU fallback), and Streamlit supporting 6 room types, 5 architectural styles, and 30+ combinations, where utils/cost_links.py generates materialdepot.in search URLs for materials rather than real-time cost estimates.",
       "tech_stack": [
         "Python",
         "PyTorch",
@@ -307,9 +308,9 @@
         "CUDA",
         "Streamlit"
       ],
-      "reported_metrics": "Generates interior visuals in 15–30 seconds per image across 30+ customizable room/style combinations.",
+      "reported_metrics": "Generates interior visuals across 30+ room/style combinations and builds materialdepot.in search URLs via utils/cost_links.py (no real-time cost estimates).",
       "api_role": "none",
-      "api_details": "Runs PyTorch and Stable Diffusion inference inside a Streamlit interface with no REST API documented.",
+      "api_details": "Runs PyTorch and Stable Diffusion inference inside a Streamlit interface; utils/cost_links.py generates materialdepot.in search URLs.",
       "github_url": "https://github.com/sakethlingerker/AI-Driven-Virtual-Interior-Designer",
       "live_url": null,
       "stages": [
@@ -317,23 +318,21 @@
         "Prompt Engineering & Style Synthesis",
         "GPU-Accelerated Diffusion Inference",
         "Hardware Optimization & CPU Fallback",
-        "Material Cost Calculation Engine",
+        "Material Search URL Generation (materialdepot.in)",
         "Procurement Integration & Design Showcase"
       ]
     },
     {
       "id": 6,
       "name": "Crop Recommendation System",
-      "category": "Deep Learning · Agriculture",
+      "category": "Machine Learning · Agriculture",
       "featured": false,
       "duration": "~2 months",
       "role": "Solo Developer",
-      "summary": "Crop recommendation/classification model (Minor-Project repo, titled Crop Yield Prediction Model in its README) using a TensorFlow/Keras neural network served via a Flask /predict endpoint to classify 22 crop classes from 7 soil and climate inputs (N, P, K, temperature, humidity, soil pH, rainfall) rather than numerical yield tonnage regression. Note: StandardScaler was fit in a notebook cell while the exported model.pkl trained on unscaled features (0.9485 notebook test accuracy).",
+      "summary": "Crop recommendation/classification system (Minor-Project repo, README titled Crop Yield Prediction Model) built with a leak-free Scikit-Learn StandardScaler + MLPClassifier pipeline served via a Flask /predict endpoint to classify 22 crop classes from 7 soil and climate inputs (N, P, K, temperature, humidity, soil pH, rainfall), achieving held-out Accuracy = 0.9788 and Macro-F1 = 0.9788.",
       "tech_stack": [
         "Python",
-        "TensorFlow",
-        "Keras",
-        "Scikit-Learn (StandardScaler explored)",
+        "Scikit-Learn (StandardScaler, MLPClassifier)",
         "Pandas",
         "NumPy",
         "Flask",
@@ -341,7 +340,7 @@
         "CSS3",
         "JavaScript"
       ],
-      "reported_metrics": "0.9485 (94.85%) notebook test accuracy on unscaled features across 7 inputs and 22 crop classes.",
+      "reported_metrics": "Held-out Accuracy = 0.9788 and Macro-F1 = 0.9788 across 22 crop classes using a leak-free StandardScaler + MLPClassifier pipeline.",
       "api_role": "provider",
       "api_details": "Exposes a documented Flask REST endpoint (/predict) for 22-class crop classification.",
       "github_url": "https://github.com/sakethlingerker/Minor-Project",
@@ -349,8 +348,8 @@
       "stages": [
         "Agricultural Data Ingestion",
         "Multivariate Cleaning & Preprocessing",
-        "Feature Scaling Exploration (StandardScaler)",
-        "22-Class Neural Network Training",
+        "Leak-Free StandardScaler Pipeline",
+        "22-Class MLPClassifier Training",
         "Flask /predict REST API Endpoint",
         "Crop Advisory Web Interface"
       ]
@@ -362,19 +361,19 @@
       "featured": false,
       "duration": "~1.5 months",
       "role": "Solo Developer",
-      "summary": "Flight ticket fare estimator benchmarking 10 Scikit-Learn regressors on 300,153 records with LabelEncoder and MinMaxScaler preprocessing, saving the top-performing ExtraTreesRegressor (flight_model.pkl) for Flask web inference.",
+      "summary": "Flight ticket fare estimator built with a leak-free Scikit-Learn Pipeline combining MinMaxScaler and ExtraTreesRegressor with explicit stops mapping (zero: 0, one: 1, two_or_more: 2), achieving held-out R-squared = 0.9789, MAE = 1723.76, and RMSE = 3292.72 for Flask web inference.",
       "tech_stack": [
         "Python",
         "Pandas",
         "Scikit-Learn",
-        "ExtraTreesRegressor",
-        "LabelEncoder",
+        "Pipeline",
         "MinMaxScaler",
+        "ExtraTreesRegressor",
         "Flask",
         "HTML5",
         "CSS3"
       ],
-      "reported_metrics": "ExtraTreesRegressor achieved R-squared = 0.9696 (Adj. R-squared = 0.9696, MAE = 1,839.13) on test data in performance1.csv.",
+      "reported_metrics": "Held-out R-squared = 0.9789, MAE = 1723.76, and RMSE = 3292.72 using a leak-free MinMaxScaler + ExtraTreesRegressor Pipeline.",
       "api_role": "none",
       "api_details": "Flask web application serving HTML5/CSS3 form inference; whether a separate JSON REST route exists is unverified in backend records.",
       "github_url": "https://github.com/sakethlingerker/Flight-Price-Prediction",
@@ -382,8 +381,8 @@
       "stages": [
         "Flight Telemetry Data Ingestion",
         "Temporal Datetime Feature Engineering",
-        "Label Encoding & MinMaxScaler Preprocessing",
-        "10-Model Benchmark & ExtraTreesRegressor Training",
+        "Explicit Stops Mapping & MinMaxScaler Pipeline",
+        "ExtraTreesRegressor Pipeline Training",
         "Model Artifact Serialization",
         "Real-Time Price Prediction Web Service"
       ]
@@ -395,7 +394,7 @@
       "featured": false,
       "duration": "September 2024 – November 2024",
       "role": "Solo Developer",
-      "summary": "Environmental intelligence platform combining Python ETL and Geopandas normalization with Power BI dashboards and a live Streamlit + Plotly explorer tracking 10+ pollutants across 100+ Indian cities.",
+      "summary": "Environmental intelligence platform combining Python ETL and Geopandas normalization with Power BI dashboards and a live Streamlit + Plotly explorer tracking 10+ pollutants across 100+ Indian cities, secured with salted PBKDF2-HMAC-SHA256 session authentication and UTF-8 feedback storage.",
       "tech_stack": [
         "Python",
         "Pandas",
@@ -404,9 +403,10 @@
         "Power BI",
         "Streamlit",
         "Plotly",
-        "Matplotlib"
+        "Matplotlib",
+        "PBKDF2-HMAC-SHA256"
       ],
-      "reported_metrics": "Tracks 10+ pollutants (PM2.5, PM10, NO2, SO2, CO, O3) across 100+ Indian cities via Power BI and Streamlit + Plotly.",
+      "reported_metrics": "Tracks 10+ pollutants (PM2.5, PM10, NO2, SO2, CO, O3) across 100+ Indian cities via Power BI and Streamlit + Plotly with salted PBKDF2-HMAC-SHA256 session auth and UTF-8 feedback storage.",
       "api_role": "none",
       "api_details": "Python ETL and Geopandas pipeline powering Power BI dashboards and a Streamlit + Plotly explorer; specific external API endpoints or REST routes are undocumented in verified backend records.",
       "github_url": "https://github.com/sakethlingerker/ClearView-Interactive-Air-Quality-Insights",
@@ -427,17 +427,17 @@
       "featured": false,
       "duration": "~1 month",
       "role": "Solo Developer",
-      "summary": "Multilingual text identification and English translation service using Scikit-Learn SGDClassifier + CountVectorizer and deep-translator (GoogleTranslator) across Flask REST (/detect) and Streamlit interfaces for 10 retained languages (after dropping 7 languages in Copy_of_NLP (1).ipynb).",
+      "summary": "Multilingual text identification and English translation service using a leak-free Scikit-Learn CountVectorizer + SGDClassifier pipeline across 10 languages (held-out Accuracy: 0.9662, Macro-F1: 0.9638) and deep-translator (GoogleTranslator) across Flask REST (/detect) and Streamlit interfaces.",
       "tech_stack": [
         "Python",
-        "Scikit-Learn (SGDClassifier, CountVectorizer)",
+        "Scikit-Learn (CountVectorizer, SGDClassifier)",
         "Pandas",
         "NumPy",
         "Flask",
         "Streamlit",
         "deep-translator"
       ],
-      "reported_metrics": "0.8699 (86.99%) notebook test accuracy (SGDClassifier + CountVectorizer) across 10 retained languages.",
+      "reported_metrics": "Held-out Accuracy = 0.9662 and Macro-F1 = 0.9638 across 10 languages using a leak-free CountVectorizer + SGDClassifier pipeline.",
       "api_role": "both",
       "api_details": "Exposes a Flask REST endpoint (/detect) and integrates GoogleTranslator via deep-translator for English translation alongside a Streamlit UI.",
       "github_url": "https://github.com/sakethlingerker/Polyglot-AI-Language-Detection-System",
@@ -486,7 +486,7 @@
       "id": 1,
       "name": "Research Internship Certificate (Multimodal Multi-Video Question and Answering)",
       "issuer": "IIIT Hyderabad (Speech Lab, LTRC)",
-      "date": "01 December 2024 – 31 May 2025",
+      "date": "Dec 2024 – May 2025 (01 December 2024 – 31 May 2025)",
       "details": "6-month research internship certificate signed by Prof. Chiranjeevi Yarra (Assistant Professor, LTRC).",
       "credential_id": null
     },
@@ -502,16 +502,16 @@
       "id": 3,
       "name": "AWS Cloud Practitioner Essentials (Completion Certificate)",
       "issuer": "Amazon Web Services (AWS Training & Certification)",
-      "date": "16 April 2025",
-      "details": "Course completion covering AWS cloud architecture, IAM security, and EC2/S3 fundamentals (signed by Michelle Vaz).",
+      "date": "April 16, 2025",
+      "details": "Course completion certificate (not an AWS exam certification) covering AWS cloud architecture, IAM security, and EC2/S3 fundamentals (signed by Michelle Vaz).",
       "credential_id": null
     },
     {
       "id": 4,
       "name": "Exam Prep Standard Course: AWS Certified AI Practitioner (AIF-C01)",
       "issuer": "AWS Training and Certification (Skill Builder)",
-      "date": "16 April 2025",
-      "details": "Skill Builder exam-prep course completion certificate covering AWS AI/GenAI concepts (not a proctored AWS certification exam badge).",
+      "date": "April 16, 2025",
+      "details": "Skill Builder exam-prep course completion certificate covering AWS AI/GenAI concepts (explicitly a course completion certificate, not a proctored AWS exam certification).",
       "credential_id": null
     },
     {
@@ -520,7 +520,7 @@
       "issuer": "Deloitte (via Forage)",
       "date": "11 December 2025",
       "details": "Virtual job simulation covering Data Analysis and Forensic Technology (signed by Tina McCreery, CHRO, Deloitte).",
-      "credential_id": "REDACTED"
+      "credential_id": null
     },
     {
       "id": 6,
@@ -528,15 +528,15 @@
       "issuer": "Tata Group (via Forage)",
       "date": "12 December 2025",
       "details": "Virtual job simulation covering EDA & risk profiling, predicting delinquency with AI, data storytelling, and AI collections strategy.",
-      "credential_id": "REDACTED"
+      "credential_id": null
     },
     {
       "id": 7,
       "name": "TCS iON NQT – Cognitive Score Card",
       "issuer": "TCS iON (Tata Consultancy Services)",
-      "date": "Exam: January 2026 | Issued: 09 February 2026 (2-year validity)",
+      "date": "Jan / Feb 2026 (Exam: January 2026 | Issued: 09 February 2026 | 2-year validity)",
       "details": "Overall 91.51% (1647.24 / 1800): Numerical Ability 600.00 / 600 (100%), Verbal 566.92 / 600, Reasoning 480.32 / 600.",
-      "credential_id": "REDACTED"
+      "credential_id": null
     },
     {
       "id": 8,
@@ -544,7 +544,7 @@
       "issuer": "TCS iON (Tata Consultancy Services)",
       "date": "Completed: 24 January 2026 | Issued: 09 February 2026 | Expires: 09 February 2028",
       "details": "Overall 89.00% (89 / 100): Part A Knowledge 44 / 50, Part B Application 45 / 50 (signed by Mehul Mehta).",
-      "credential_id": "REDACTED"
+      "credential_id": null
     },
     {
       "id": 9,
@@ -552,7 +552,7 @@
       "issuer": "TCS iON (Tata Consultancy Services)",
       "date": "Completed: 24 January 2026 | Issued: 09 February 2026 | Expires: 09 February 2028",
       "details": "Companion Graduate Engineer Trainee – IT proficiency certificate signed by Mehul Mehta.",
-      "credential_id": "REDACTED"
+      "credential_id": null
     },
     {
       "id": 10,
@@ -560,7 +560,7 @@
       "issuer": "TCS iON & British Council",
       "date": "Issued: 09 February 2026 | Expires: 09 February 2028",
       "details": "Speaking: Independent (CEFR B1) | Writing: Independent Plus (CEFR B2 and above) (signed by Mehul Mehta & Prof. Barry O'Sullivan OBE).",
-      "credential_id": "REDACTED"
+      "credential_id": null
     }
   ],
   "leadership": [
@@ -583,7 +583,7 @@
     "Training programs (iHub-Data, TCS iON Job Achiever) and Forage virtual job simulations (Deloitte, Tata Group) are never engineering projects.",
     "TCS iON Job Achiever Programme was a readiness training and assessment curriculum, not corporate employment.",
     "Deloitte and Tata Group credentials on Forage are virtual job simulations, not paid corporate internships.",
-    "AWS credentials are course completion certificates, not proctored AWS Certified exam badges.",
+    "April 16, 2025 AWS credentials are course completion certificates, not proctored AWS Certified exam badges.",
     "Expected CTC, notice period, earliest joining date, relocation preferences, and B.Tech semester course codes are not specified in the portfolio."
   ]
 }
