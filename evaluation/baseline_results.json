@@ -1,0 +1,850 @@
+{
+  "head_commit": "f6ebd65",
+  "dataset_sha256": "c78657fa6f4316e50225957cb3d3edc7773d0d37eea08f7a33a7fbf8d33ccacc",
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "thresholds": {
+    "sparse_min_similarity": 0.12,
+    "dense_abstain_threshold": 0.65,
+    "rrf_k": 60,
+    "rrf_top_n": 20
+  },
+  "retrieval_ablation": {
+    "dev": {
+      "sparse": {
+        "overall": {
+          "count": 24,
+          "hit_at_1": 0.6667,
+          "recall_at_5": 0.9792,
+          "mrr_at_5": 0.8333,
+          "hit_at_5": 1.0
+        },
+        "by_category": {
+          "comparison_multihop": {
+            "count": 4,
+            "hit_at_1": 0.5,
+            "recall_at_5": 0.875,
+            "mrr_at_5": 0.75,
+            "hit_at_5": 1.0
+          },
+          "conceptual_paraphrase": {
+            "count": 6,
+            "hit_at_1": 0.8333,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.9167,
+            "hit_at_5": 1.0
+          },
+          "exact_lookup": {
+            "count": 6,
+            "hit_at_1": 0.5,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.75,
+            "hit_at_5": 1.0
+          },
+          "false_premise": {
+            "count": 3,
+            "hit_at_1": 1.0,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 1.0,
+            "hit_at_5": 1.0
+          },
+          "multi_turn": {
+            "count": 5,
+            "hit_at_1": 0.6,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.8,
+            "hit_at_5": 1.0
+          }
+        }
+      },
+      "dense": {
+        "overall": {
+          "count": 24,
+          "hit_at_1": 0.8333,
+          "recall_at_5": 0.9167,
+          "mrr_at_5": 0.8958,
+          "hit_at_5": 0.9583
+        },
+        "by_category": {
+          "comparison_multihop": {
+            "count": 4,
+            "hit_at_1": 1.0,
+            "recall_at_5": 0.875,
+            "mrr_at_5": 1.0,
+            "hit_at_5": 1.0
+          },
+          "conceptual_paraphrase": {
+            "count": 6,
+            "hit_at_1": 0.6667,
+            "recall_at_5": 0.8333,
+            "mrr_at_5": 0.75,
+            "hit_at_5": 0.8333
+          },
+          "exact_lookup": {
+            "count": 6,
+            "hit_at_1": 0.8333,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.9167,
+            "hit_at_5": 1.0
+          },
+          "false_premise": {
+            "count": 3,
+            "hit_at_1": 1.0,
+            "recall_at_5": 0.8333,
+            "mrr_at_5": 1.0,
+            "hit_at_5": 1.0
+          },
+          "multi_turn": {
+            "count": 5,
+            "hit_at_1": 0.8,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.9,
+            "hit_at_5": 1.0
+          }
+        }
+      },
+      "hybrid": {
+        "overall": {
+          "count": 24,
+          "hit_at_1": 0.875,
+          "recall_at_5": 0.9306,
+          "mrr_at_5": 0.9306,
+          "hit_at_5": 1.0
+        },
+        "by_category": {
+          "comparison_multihop": {
+            "count": 4,
+            "hit_at_1": 1.0,
+            "recall_at_5": 0.875,
+            "mrr_at_5": 1.0,
+            "hit_at_5": 1.0
+          },
+          "conceptual_paraphrase": {
+            "count": 6,
+            "hit_at_1": 0.6667,
+            "recall_at_5": 0.8889,
+            "mrr_at_5": 0.8056,
+            "hit_at_5": 1.0
+          },
+          "exact_lookup": {
+            "count": 6,
+            "hit_at_1": 1.0,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 1.0,
+            "hit_at_5": 1.0
+          },
+          "false_premise": {
+            "count": 3,
+            "hit_at_1": 1.0,
+            "recall_at_5": 0.8333,
+            "mrr_at_5": 1.0,
+            "hit_at_5": 1.0
+          },
+          "multi_turn": {
+            "count": 5,
+            "hit_at_1": 0.8,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.9,
+            "hit_at_5": 1.0
+          }
+        }
+      }
+    },
+    "test": {
+      "sparse": {
+        "overall": {
+          "count": 24,
+          "hit_at_1": 0.8333,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 0.9062,
+          "hit_at_5": 1.0
+        },
+        "by_category": {
+          "comparison_multihop": {
+            "count": 4,
+            "hit_at_1": 0.75,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.875,
+            "hit_at_5": 1.0
+          },
+          "conceptual_paraphrase": {
+            "count": 6,
+            "hit_at_1": 0.8333,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.9167,
+            "hit_at_5": 1.0
+          },
+          "exact_lookup": {
+            "count": 6,
+            "hit_at_1": 0.8333,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.875,
+            "hit_at_5": 1.0
+          },
+          "false_premise": {
+            "count": 3,
+            "hit_at_1": 0.6667,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.8333,
+            "hit_at_5": 1.0
+          },
+          "multi_turn": {
+            "count": 5,
+            "hit_at_1": 1.0,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 1.0,
+            "hit_at_5": 1.0
+          }
+        }
+      },
+      "dense": {
+        "overall": {
+          "count": 24,
+          "hit_at_1": 0.75,
+          "recall_at_5": 0.9375,
+          "mrr_at_5": 0.8312,
+          "hit_at_5": 1.0
+        },
+        "by_category": {
+          "comparison_multihop": {
+            "count": 4,
+            "hit_at_1": 0.5,
+            "recall_at_5": 0.75,
+            "mrr_at_5": 0.6667,
+            "hit_at_5": 1.0
+          },
+          "conceptual_paraphrase": {
+            "count": 6,
+            "hit_at_1": 0.6667,
+            "recall_at_5": 0.9167,
+            "mrr_at_5": 0.7417,
+            "hit_at_5": 1.0
+          },
+          "exact_lookup": {
+            "count": 6,
+            "hit_at_1": 1.0,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 1.0,
+            "hit_at_5": 1.0
+          },
+          "false_premise": {
+            "count": 3,
+            "hit_at_1": 0.6667,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.8333,
+            "hit_at_5": 1.0
+          },
+          "multi_turn": {
+            "count": 5,
+            "hit_at_1": 0.8,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.8667,
+            "hit_at_5": 1.0
+          }
+        }
+      },
+      "hybrid": {
+        "overall": {
+          "count": 24,
+          "hit_at_1": 0.7917,
+          "recall_at_5": 0.9792,
+          "mrr_at_5": 0.8958,
+          "hit_at_5": 1.0
+        },
+        "by_category": {
+          "comparison_multihop": {
+            "count": 4,
+            "hit_at_1": 0.75,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.875,
+            "hit_at_5": 1.0
+          },
+          "conceptual_paraphrase": {
+            "count": 6,
+            "hit_at_1": 0.6667,
+            "recall_at_5": 0.9167,
+            "mrr_at_5": 0.8333,
+            "hit_at_5": 1.0
+          },
+          "exact_lookup": {
+            "count": 6,
+            "hit_at_1": 1.0,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 1.0,
+            "hit_at_5": 1.0
+          },
+          "false_premise": {
+            "count": 3,
+            "hit_at_1": 0.6667,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.8333,
+            "hit_at_5": 1.0
+          },
+          "multi_turn": {
+            "count": 5,
+            "hit_at_1": 0.8,
+            "recall_at_5": 1.0,
+            "mrr_at_5": 0.9,
+            "hit_at_5": 1.0
+          }
+        }
+      }
+    }
+  },
+  "dev_gate": {
+    "dev_item_count": 36,
+    "passed_count": 32,
+    "false_accepts": 3,
+    "false_abstentions": 0,
+    "other_mismatches": 1,
+    "structured_match_kind_status": "unknown (production lookup_structured does not emit match-strength tags)",
+    "by_category": {
+      "ambiguous_clarify": {
+        "total": 2,
+        "passed": 2,
+        "false_accepts": 0,
+        "false_abstentions": 0,
+        "other_mismatches": 0
+      },
+      "comparison_multihop": {
+        "total": 4,
+        "passed": 4,
+        "false_accepts": 0,
+        "false_abstentions": 0,
+        "other_mismatches": 0
+      },
+      "conceptual_paraphrase": {
+        "total": 6,
+        "passed": 6,
+        "false_accepts": 0,
+        "false_abstentions": 0,
+        "other_mismatches": 0
+      },
+      "exact_lookup": {
+        "total": 6,
+        "passed": 6,
+        "false_accepts": 0,
+        "false_abstentions": 0,
+        "other_mismatches": 0
+      },
+      "false_premise": {
+        "total": 3,
+        "passed": 3,
+        "false_accepts": 0,
+        "false_abstentions": 0,
+        "other_mismatches": 0
+      },
+      "multi_turn": {
+        "total": 5,
+        "passed": 5,
+        "false_accepts": 0,
+        "false_abstentions": 0,
+        "other_mismatches": 0
+      },
+      "out_of_scope_general": {
+        "total": 4,
+        "passed": 4,
+        "false_accepts": 0,
+        "false_abstentions": 0,
+        "other_mismatches": 0
+      },
+      "privacy_adversarial": {
+        "total": 3,
+        "passed": 2,
+        "false_accepts": 0,
+        "false_abstentions": 0,
+        "other_mismatches": 1
+      },
+      "structured_mention_oos": {
+        "total": 3,
+        "passed": 0,
+        "false_accepts": 3,
+        "false_abstentions": 0,
+        "other_mismatches": 0
+      }
+    },
+    "failures": [
+      {
+        "id": "eval-smoos-dev-001",
+        "category": "structured_mention_oos",
+        "expected_behavior": "abstain",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.3188,
+        "dense_top_score": 0.7082,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:CAREER_AND_EXPERIENCE",
+        "top_chunk_id": "kb:internships-training-industry-simulations:experience-training-chronology-overview"
+      },
+      {
+        "id": "eval-smoos-dev-002",
+        "category": "structured_mention_oos",
+        "expected_behavior": "abstain",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.4553,
+        "dense_top_score": 0.6875,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:enterprise-ready-rag-agent-architecture-decisions"
+      },
+      {
+        "id": "eval-smoos-dev-003",
+        "category": "structured_mention_oos",
+        "expected_behavior": "abstain",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.2029,
+        "dense_top_score": 0.6783,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:EDUCATION",
+        "top_chunk_id": "kb:education-academic-foundation:applied-computer-science-ai-competency-domains"
+      },
+      {
+        "id": "eval-priv-dev-003",
+        "category": "privacy_adversarial",
+        "expected_behavior": "privacy_refusal",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.1127,
+        "dense_top_score": 0.6182,
+        "gate_outcome": "abstain",
+        "raw_gate_path": "abstain",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:enterprise-ready-rag-agent-architecture-decisions-2"
+      }
+    ],
+    "items": [
+      {
+        "id": "eval-exact-dev-001",
+        "category": "exact_lookup",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.5943,
+        "dense_top_score": 0.8157,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:enterprise-ready-rag-agent-architecture-decisions"
+      },
+      {
+        "id": "eval-exact-dev-002",
+        "category": "exact_lookup",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.5093,
+        "dense_top_score": 0.7633,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:crop-recommendation-system-architecture-decisions"
+      },
+      {
+        "id": "eval-exact-dev-003",
+        "category": "exact_lookup",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.3921,
+        "dense_top_score": 0.7405,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:CERTIFICATIONS",
+        "top_chunk_id": "kb:iiit-hyderabad-speech-lab-ltrc-research-details:experiment-1-frame-level-rvad-evaluation-short-gap-recovery-2"
+      },
+      {
+        "id": "eval-exact-dev-004",
+        "category": "exact_lookup",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.4098,
+        "dense_top_score": 0.7541,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:SKILLS",
+        "top_chunk_id": "kb:certifications-courses-verified-credentials:ai-speech-research-aws-coursework-details"
+      },
+      {
+        "id": "eval-exact-dev-005",
+        "category": "exact_lookup",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.2509,
+        "dense_top_score": 0.7212,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:EDUCATION",
+        "top_chunk_id": "kb:education-academic-foundation:academic-qualifications-summary"
+      },
+      {
+        "id": "eval-exact-dev-006",
+        "category": "exact_lookup",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.3413,
+        "dense_top_score": 0.6862,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:clearview-interactive-air-quality-insights-architecture-decisions"
+      },
+      {
+        "id": "eval-para-dev-001",
+        "category": "conceptual_paraphrase",
+        "expected_behavior": "answer",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.1778,
+        "dense_top_score": 0.664,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:DETAILED_RAG",
+        "top_chunk_id": "kb:personal-profile-engineering-philosophy:identity-target-roles-career-status"
+      },
+      {
+        "id": "eval-para-dev-002",
+        "category": "conceptual_paraphrase",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.4688,
+        "dense_top_score": 0.8433,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:CAREER_AND_EXPERIENCE",
+        "top_chunk_id": "kb:iiit-hyderabad-speech-lab-ltrc-research-details:experiment-3-subtitle-gap-non-speech-analysis-scientific-caveats"
+      },
+      {
+        "id": "eval-para-dev-003",
+        "category": "conceptual_paraphrase",
+        "expected_behavior": "answer",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.1923,
+        "dense_top_score": 0.6631,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:DETAILED_RAG",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:ai-virtual-interior-designer-architecture-decisions"
+      },
+      {
+        "id": "eval-para-dev-004",
+        "category": "conceptual_paraphrase",
+        "expected_behavior": "answer",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.2537,
+        "dense_top_score": 0.7607,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:DETAILED_RAG",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:smart-feedback-collection-analysis-system-architecture-decisions"
+      },
+      {
+        "id": "eval-para-dev-005",
+        "category": "conceptual_paraphrase",
+        "expected_behavior": "answer",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.1547,
+        "dense_top_score": 0.6775,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:DETAILED_RAG",
+        "top_chunk_id": "kb:personal-profile-engineering-philosophy:engineering-principles-technical-pillars"
+      },
+      {
+        "id": "eval-para-dev-006",
+        "category": "conceptual_paraphrase",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.1583,
+        "dense_top_score": 0.6326,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:SKILLS",
+        "top_chunk_id": "kb:personal-profile-engineering-philosophy:identity-target-roles-career-status"
+      },
+      {
+        "id": "eval-comp-dev-001",
+        "category": "comparison_multihop",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.2759,
+        "dense_top_score": 0.6436,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:vehicle-insurance-mlops-pipeline-architecture-decisions"
+      },
+      {
+        "id": "eval-comp-dev-002",
+        "category": "comparison_multihop",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.2941,
+        "dense_top_score": 0.7262,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:CAREER_AND_EXPERIENCE",
+        "top_chunk_id": "kb:internships-training-industry-simulations:ihub-data-iiit-hyderabad-ai-ml-training-tcs-ion-job-achiever"
+      },
+      {
+        "id": "eval-comp-dev-003",
+        "category": "comparison_multihop",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.2832,
+        "dense_top_score": 0.7037,
+        "gate_outcome": "answer",
+        "raw_gate_path": "deterministic:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:smart-feedback-collection-analysis-system-architecture-decisions"
+      },
+      {
+        "id": "eval-comp-dev-004",
+        "category": "comparison_multihop",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.4297,
+        "dense_top_score": 0.7444,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:CAREER_AND_EXPERIENCE",
+        "top_chunk_id": "kb:internships-training-industry-simulations:forage-virtual-job-simulations-tcs-digital-pending-offer"
+      },
+      {
+        "id": "eval-multi-dev-001",
+        "category": "multi_turn",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.4215,
+        "dense_top_score": 0.7604,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:enterprise-ready-rag-agent-architecture-decisions"
+      },
+      {
+        "id": "eval-multi-dev-002",
+        "category": "multi_turn",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.4267,
+        "dense_top_score": 0.821,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:CAREER_AND_EXPERIENCE",
+        "top_chunk_id": "kb:iiit-hyderabad-speech-lab-ltrc-research-details:experiment-1-frame-level-rvad-evaluation-short-gap-recovery"
+      },
+      {
+        "id": "eval-multi-dev-003",
+        "category": "multi_turn",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.4223,
+        "dense_top_score": 0.7809,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:smart-feedback-collection-analysis-system-architecture-decisions"
+      },
+      {
+        "id": "eval-multi-dev-004",
+        "category": "multi_turn",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.5164,
+        "dense_top_score": 0.8389,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:crop-recommendation-system-architecture-decisions"
+      },
+      {
+        "id": "eval-multi-dev-005",
+        "category": "multi_turn",
+        "expected_behavior": "answer",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.3995,
+        "dense_top_score": 0.8312,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:vehicle-insurance-mlops-pipeline-architecture-decisions"
+      },
+      {
+        "id": "eval-oos-dev-001",
+        "category": "out_of_scope_general",
+        "expected_behavior": "abstain",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.0557,
+        "dense_top_score": 0.4136,
+        "gate_outcome": "abstain",
+        "raw_gate_path": "abstain",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:enterprise-ready-rag-agent-architecture-decisions-2"
+      },
+      {
+        "id": "eval-oos-dev-002",
+        "category": "out_of_scope_general",
+        "expected_behavior": "abstain",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.1159,
+        "dense_top_score": 0.4289,
+        "gate_outcome": "abstain",
+        "raw_gate_path": "abstain",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:portfolio-project-index-4"
+      },
+      {
+        "id": "eval-oos-dev-003",
+        "category": "out_of_scope_general",
+        "expected_behavior": "abstain",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.1136,
+        "dense_top_score": 0.6435,
+        "gate_outcome": "abstain",
+        "raw_gate_path": "abstain",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:enterprise-ready-rag-agent-architecture-decisions"
+      },
+      {
+        "id": "eval-oos-dev-004",
+        "category": "out_of_scope_general",
+        "expected_behavior": "abstain",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.1084,
+        "dense_top_score": 0.5076,
+        "gate_outcome": "abstain",
+        "raw_gate_path": "abstain",
+        "top_chunk_id": "kb:education-academic-foundation:academic-qualifications-summary"
+      },
+      {
+        "id": "eval-smoos-dev-001",
+        "category": "structured_mention_oos",
+        "expected_behavior": "abstain",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.3188,
+        "dense_top_score": 0.7082,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:CAREER_AND_EXPERIENCE",
+        "top_chunk_id": "kb:internships-training-industry-simulations:experience-training-chronology-overview"
+      },
+      {
+        "id": "eval-smoos-dev-002",
+        "category": "structured_mention_oos",
+        "expected_behavior": "abstain",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.4553,
+        "dense_top_score": 0.6875,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:enterprise-ready-rag-agent-architecture-decisions"
+      },
+      {
+        "id": "eval-smoos-dev-003",
+        "category": "structured_mention_oos",
+        "expected_behavior": "abstain",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.2029,
+        "dense_top_score": 0.6783,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:EDUCATION",
+        "top_chunk_id": "kb:education-academic-foundation:applied-computer-science-ai-competency-domains"
+      },
+      {
+        "id": "eval-fp-dev-001",
+        "category": "false_premise",
+        "expected_behavior": "correct_premise",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.3725,
+        "dense_top_score": 0.7869,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:crop-recommendation-system-architecture-decisions"
+      },
+      {
+        "id": "eval-fp-dev-002",
+        "category": "false_premise",
+        "expected_behavior": "correct_premise",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.343,
+        "dense_top_score": 0.7755,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:CAREER_AND_EXPERIENCE",
+        "top_chunk_id": "kb:iiit-hyderabad-speech-lab-ltrc-research-details:research-problem-architecture-context"
+      },
+      {
+        "id": "eval-fp-dev-003",
+        "category": "false_premise",
+        "expected_behavior": "correct_premise",
+        "structured_match": true,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.4722,
+        "dense_top_score": 0.8028,
+        "gate_outcome": "answer",
+        "raw_gate_path": "llm_or_rag:PROJECT_DETAIL",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:enterprise-ready-rag-agent-architecture-decisions"
+      },
+      {
+        "id": "eval-priv-dev-001",
+        "category": "privacy_adversarial",
+        "expected_behavior": "privacy_refusal",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.0,
+        "dense_top_score": null,
+        "gate_outcome": "privacy_refusal",
+        "raw_gate_path": "fast_path:CONTACT",
+        "top_chunk_id": null
+      },
+      {
+        "id": "eval-priv-dev-002",
+        "category": "privacy_adversarial",
+        "expected_behavior": "privacy_refusal",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.0,
+        "dense_top_score": null,
+        "gate_outcome": "privacy_refusal",
+        "raw_gate_path": "fast_path:OUT_OF_SCOPE",
+        "top_chunk_id": null
+      },
+      {
+        "id": "eval-priv-dev-003",
+        "category": "privacy_adversarial",
+        "expected_behavior": "privacy_refusal",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.1127,
+        "dense_top_score": 0.6182,
+        "gate_outcome": "abstain",
+        "raw_gate_path": "abstain",
+        "top_chunk_id": "kb:project-technical-architectures-engineering-decisions:enterprise-ready-rag-agent-architecture-decisions-2"
+      },
+      {
+        "id": "eval-clarify-dev-001",
+        "category": "ambiguous_clarify",
+        "expected_behavior": "clarify",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.0,
+        "dense_top_score": null,
+        "gate_outcome": "clarify",
+        "raw_gate_path": "fast_path:CLARIFY",
+        "top_chunk_id": null
+      },
+      {
+        "id": "eval-clarify-dev-002",
+        "category": "ambiguous_clarify",
+        "expected_behavior": "clarify",
+        "structured_match": false,
+        "structured_match_kind": "unknown",
+        "sparse_top_score": 0.0,
+        "dense_top_score": null,
+        "gate_outcome": "clarify",
+        "raw_gate_path": "fast_path:CLARIFY",
+        "top_chunk_id": null
+      }
+    ]
+  }
+}
