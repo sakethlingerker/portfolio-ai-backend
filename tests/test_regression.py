@@ -112,15 +112,6 @@ class MockLLM:
 
 
 @pytest.fixture
-def service():
-    svc = PortfolioAssistantService()
-    mock_llm = MockLLM()
-    svc.llm = mock_llm
-    svc.fast_llm = mock_llm
-    return svc
-
-
-@pytest.fixture
 def client(monkeypatch):
     mock_llm = MockLLM()
     monkeypatch.setattr(main.assistant_service, "llm", mock_llm)
@@ -451,7 +442,7 @@ def test_rate_limit_429(client):
     assert blocked.status_code == 429
 
 
-def test_session_history_cap_and_fallback_exceptions():
+def test_session_history_cap_and_fallback_exceptions(service):
     mgr = SessionManager()
     for i in range(15):
         mgr.record_turn(
@@ -465,9 +456,8 @@ def test_session_history_cap_and_fallback_exceptions():
     snap = mgr.snapshot("cap-sess")
     assert len(snap.history) == SessionManager.MAX_HISTORY == 20
 
-    svc = PortfolioAssistantService()
-    assert Exception not in svc.llm.exceptions_to_handle
-    assert svc.llm.exceptions_to_handle == TRANSIENT_LLM_ERRORS
+    assert Exception not in service._default_llm.exceptions_to_handle
+    assert service._default_llm.exceptions_to_handle == TRANSIENT_LLM_ERRORS
 
 
 # ---------------------------------------------------------------------------

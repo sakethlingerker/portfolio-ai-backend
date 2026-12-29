@@ -328,15 +328,8 @@ def test_offline_query_cache_hash_mismatch_fails_without_encoder_init(tmp_path, 
         )
 
 
-def test_gate_simulation_matches_production_policy():
-    svc = PortfolioAssistantService()
-
-    class NoOpLLM:
-        def invoke(self, _msgs, timeout=None):
-            return SimpleNamespace(content="Grounded response.")
-
-    svc.llm = NoOpLLM()
-    svc.fast_llm = NoOpLLM()
+def test_gate_simulation_matches_production_policy(service):
+    svc = service
 
     probes = [
         {
@@ -473,25 +466,8 @@ def test_run_evaluation_is_deterministic_with_cached_queries(tmp_path):
 # ---------------------------------------------------------------------------
 # Step 3B: structured_match_kind, guards, calibration, and --check tests
 # ---------------------------------------------------------------------------
-def _make_mock_service():
-    svc = PortfolioAssistantService()
-    calls = []
-
-    class RecordingLLM:
-        def invoke(self, msgs, timeout=None):
-            calls.append(msgs)
-            return SimpleNamespace(content="Grounded answer based on portfolio records.")
-
-    llm = RecordingLLM()
-    svc._llm_clients = [llm]
-    svc._default_llm = llm
-    svc.llm = llm
-    svc.fast_llm = llm
-    return svc, calls
-
-
-def test_structured_match_kind_classification_and_meta():
-    svc, _ = _make_mock_service()
+def test_structured_match_kind_classification_and_meta(service):
+    svc = service
 
     # Direct lookup_structured_detailed unit checks
     d_exact = svc.kb.lookup_structured_detailed("PROJECT_DETAIL", "show project 6", forced_project_ids=[6], is_deterministic=True)
@@ -516,8 +492,8 @@ def test_structured_match_kind_classification_and_meta():
     assert m_none["structured_match_kind"] == "none"
 
 
-def test_secret_refusal_fast_path_and_negative_controls():
-    svc, calls = _make_mock_service()
+def test_secret_refusal_fast_path_and_negative_controls(service):
+    svc, calls = service, service.llm.calls
 
     # Positive secret-refusal cases (0 LLM calls, privacy_refusal, citations=[])
     positives = [
@@ -561,8 +537,8 @@ def test_secret_refusal_fast_path_and_negative_controls():
     assert "github.com/sakethlingerker" in ans_links
 
 
-def test_unlisted_attribute_guard_positive_and_known_negative_controls():
-    svc, calls = _make_mock_service()
+def test_unlisted_attribute_guard_positive_and_known_negative_controls(service):
+    svc, calls = service, service.llm.calls
 
     positives = [
         ("What is the exact CTC package on Saketh's TCS Digital offer?", "facts:career_status"),
@@ -597,8 +573,8 @@ def test_unlisted_attribute_guard_positive_and_known_negative_controls():
         assert intent != "LOW_RELEVANCE_ABSTAIN"
 
 
-def test_clarify_no_context_vs_prior_context_and_explicit_topic():
-    svc, calls = _make_mock_service()
+def test_clarify_no_context_vs_prior_context_and_explicit_topic(service):
+    svc, calls = service, service.llm.calls
 
     # No session topic -> clarify, citations=[], 0 LLM calls
     for idx, q in enumerate(("tell me more", "details", "why")):
@@ -622,25 +598,24 @@ def test_clarify_no_context_vs_prior_context_and_explicit_topic():
     assert len(meta_fu["citations"]) >= 1
 
 
-def test_dev_calibration_determinism_and_evaluator_check_no_writes():
+def test_dev_calibration_determinism_and_evaluator_check_no_writes(service):
     items = load_dataset(DEFAULT_DATASET_PATH)
     ds_hash = hashlib.sha256(DEFAULT_DATASET_PATH.read_bytes()).hexdigest()
     assert ds_hash == "c78657fa6f4316e50225957cb3d3edc7773d0d37eea08f7a33a7fbf8d33ccacc"
 
-    kb_for_enc = PortfolioKnowledgeEngine()
-    q_mat = get_or_build_query_embeddings(items, ds_hash, kb=kb_for_enc, offline=True)
+    q_mat = get_or_build_query_embeddings(items, ds_hash, kb=service.kb, offline=True)
     q_map = {_item_query_text_helper(it): q_mat[i] for i, it in enumerate(items)}
     kb = PortfolioKnowledgeEngine(dense_encoder=_CachedQueryEncoder(q_map))
-    svc = PortfolioAssistantService.__new__(PortfolioAssistantService)
-    svc.kb = kb
-    svc.sessions = SessionManager()
-    svc._llm_clients = []
-    svc._default_llm = object()
-    svc.llm = svc._default_llm
-    svc.fast_llm = svc._default_llm
+    eval_svc = PortfolioAssistantService.__new__(PortfolioAssistantService)
+    eval_svc.kb = kb
+    eval_svc.sessions = SessionManager()
+    eval_svc._llm_clients = []
+    eval_svc._default_llm = object()
+    eval_svc.llm = eval_svc._default_llm
+    eval_svc.fast_llm = eval_svc._default_llm
 
-    cal1 = calibrate_gate_on_dev(items, svc)
-    cal2 = calibrate_gate_on_dev(items, svc)
+    cal1 = calibrate_gate_on_dev(items, eval_svc)
+    cal2 = calibrate_gate_on_dev(items, eval_svc)
     assert cal1 == cal2
     assert cal1["selected"]["policy"] == "C"
     assert cal1["selected"]["sparse_threshold"] == 0.12

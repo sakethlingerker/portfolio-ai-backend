@@ -158,8 +158,17 @@ def test_generated_index_artifacts_and_build_index_check(tmp_path):
     bad_meta = json.loads((tmp_data / "chunks_meta.json").read_text(encoding="utf-8"))
     bad_meta[0]["content_hash"] = "tampered"
     (tmp_data / "chunks_meta.json").write_text(json.dumps(bad_meta), encoding="utf-8")
-    errs = check_index(data_dir=tmp_data, models_dir=ROOT_DIR / "models")
+    errs = check_index(data_dir=tmp_data, models_dir=tmp_path / "empty_models", require_model_cache=False)
     assert errs
+
+    # require_model_cache=True fails when models/ is absent and passes when cache is populated
+    empty_models = tmp_path / "missing_models"
+    errs_missing_cache = check_index(data_dir=ROOT_DIR / "data", models_dir=empty_models, require_model_cache=True)
+    assert any("model cache" in e.lower() for e in errs_missing_cache)
+    fake_models = tmp_path / "fake_models"
+    fake_models.mkdir(parents=True, exist_ok=True)
+    (fake_models / "model_optimized.onnx").write_bytes(b"synthetic-onnx")
+    assert check_index(data_dir=ROOT_DIR / "data", models_dir=fake_models, require_model_cache=True) == []
 
 
 # ---------------------------------------------------------------------------
@@ -448,7 +457,7 @@ def client(monkeypatch):
     return TestClient(main.app)
 
 
-def test_citations_and_verifier_fallback_across_api_paths(client, monkeypatch, caplog):
+def test_citations_and_verifier_fallback_across_api_paths(client, service, monkeypatch, caplog):
     # 1. Fast path (greeting & phone privacy) -> citations == []
     r_hi = client.post("/chat", json={"question": "hii"})
     assert r_hi.status_code == 200
@@ -489,11 +498,10 @@ def test_citations_and_verifier_fallback_across_api_paths(client, monkeypatch, c
             llm_calls.append(1)
             return SimpleNamespace(content="SECRET_PHRASE_NOT_IN_LOGS Saketh won 99999 awards in 2018.")
 
-    svc = PortfolioAssistantService()
-    svc.llm = HallucinatingLLM()
-    svc.fast_llm = HallucinatingLLM()
+    service.llm = HallucinatingLLM()
+    service.fast_llm = HallucinatingLLM()
     with caplog.at_level(logging.WARNING, logger="portfolio_ai"):
-        fb_reply, fb_intent, fb_meta = svc.answer_with_meta(
+        fb_reply, fb_intent, fb_meta = service.answer_with_meta(
             "ver-fb", "how did rVAD 2.0 handle false negatives?"
         )
     assert len(llm_calls) == 1  # No LLM retry on verifier failure
@@ -527,7 +535,7 @@ def test_citations_and_verifier_fallback_across_api_paths(client, monkeypatch, c
     assert r_err.json()["citations"] == []
 
 
-def test_health_includes_dense_available_without_loading_encoder(monkeypatch):
+def test_health_includes_dense_available_without_loading_encoder(tmp_path, monkeypatch):
     # Prove GET /health checks dense availability without constructing TextEmbedding
     import fastembed
 
@@ -546,8 +554,20 @@ def test_health_includes_dense_available_without_loading_encoder(monkeypatch):
     assert data["projects_indexed"] == 10
     assert data["markdown_chunks"] > 0
     assert isinstance(data["dense_available"], bool)
-    assert data["dense_available"] is True
+    models_dir = ROOT_DIR / "models"
+    has_local_cache = models_dir.exists() and any(p.is_file() for p in models_dir.rglob("*"))
+    assert data["dense_available"] is has_local_cache
     assert data["embedding_model"] == EMBEDDING_MODEL_NAME
+
+    # When a valid cache + artifacts fixture is present (even on fresh-checkout CI without ROOT_DIR/models),
+    # GET /health reports dense_available=True without loading TextEmbedding.
+    md_text = (ROOT_DIR / "knowledge" / "detailed_knowledge.md").read_text(encoding="utf-8")
+    vecs = np.load(ROOT_DIR / "data" / "vectors.npy", allow_pickle=False)
+    kb_with_cache = _make_synthetic_kb(tmp_path / "health_cached", md_text, vecs, create_models_cache=True)
+    monkeypatch.setattr(main.assistant_service, "kb", kb_with_cache)
+    r_cached = client.get("/health")
+    assert r_cached.status_code == 200
+    assert r_cached.json()["dense_available"] is True
 
 
 def test_health_dense_unavailable_on_corrupt_meta_and_hash_mismatch(tmp_path, monkeypatch):

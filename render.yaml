@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: portfolio-chatbot-api
+    runtime: docker
+    region: singapore
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: false
+    # Render free tier runs with 512 MB RAM and spins down on inactivity (cold starts).
+    # Dockerfile runs Uvicorn with --workers 1 because SessionManager keeps state in memory.
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: TRUSTED_PROXY_HOPS
+        value: "1" # Verify actual ingress proxy hop count after first Render deploy
+      - key: ENABLE_RERANKER
+        value: "false"
+      - key: PYTHONUNBUFFERED
+        value: "1"

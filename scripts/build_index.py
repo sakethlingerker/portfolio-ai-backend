@@ -150,6 +150,7 @@ def check_index(
     knowledge_path: Path = DETAIL_MD_PATH,
     data_dir: Path = DATA_DIR,
     models_dir: Path = MODELS_DIR,
+    require_model_cache: bool = False,
 ) -> list[str]:
     """Validates precomputed index artifacts offline without downloading or rebuilding."""
     errors: list[str] = []
@@ -160,7 +161,7 @@ def check_index(
     for req_path in (knowledge_path, vectors_path, meta_path, manifest_path):
         if not req_path.exists():
             errors.append(f"Missing required file: {req_path}")
-    if not models_dir.exists() or not any(p.is_file() for p in models_dir.rglob("*")):
+    if require_model_cache and (not models_dir.exists() or not any(p.is_file() for p in models_dir.rglob("*"))):
         errors.append(f"Missing or empty model cache directory: {models_dir}")
     if errors:
         return errors
@@ -219,10 +220,11 @@ def check_index(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build or verify dense BGE embeddings for NEXUS RAG.")
     parser.add_argument("--check", action="store_true", help="Validate existing index artifacts without downloading.")
+    parser.add_argument("--require-model-cache", action="store_true", help="Also require local models/ cache to be non-empty.")
     args = parser.parse_args()
 
     if args.check:
-        errors = check_index()
+        errors = check_index(require_model_cache=args.require_model_cache)
         if errors:
             for err in errors:
                 print(f"[ERROR] {err}", file=sys.stderr)
