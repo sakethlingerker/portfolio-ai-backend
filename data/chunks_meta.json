@@ -1,0 +1,407 @@
+[
+  {
+    "chunk_id": "kb:personal-profile-engineering-philosophy:identity-target-roles-career-status",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Personal Profile & Engineering Philosophy",
+    "topic": "Identity, Target Roles & Career Status",
+    "heading": "Personal Profile & Engineering Philosophy > Identity, Target Roles & Career Status",
+    "char_count": 1181,
+    "content_hash": "a739fae1031bf47b2e0795790434e34fbf6017edad3745a6e5938b8b41f2b596"
+  },
+  {
+    "chunk_id": "kb:personal-profile-engineering-philosophy:identity-target-roles-career-status-2",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Personal Profile & Engineering Philosophy",
+    "topic": "Identity, Target Roles & Career Status",
+    "heading": "Personal Profile & Engineering Philosophy > Identity, Target Roles & Career Status",
+    "char_count": 283,
+    "content_hash": "bd180b70befdd969773248baeace20a1c584dfc9db686c9a5b256fb8c6402277"
+  },
+  {
+    "chunk_id": "kb:personal-profile-engineering-philosophy:engineering-principles-technical-pillars",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Personal Profile & Engineering Philosophy",
+    "topic": "Engineering Principles & Technical Pillars",
+    "heading": "Personal Profile & Engineering Philosophy > Engineering Principles & Technical Pillars",
+    "char_count": 1143,
+    "content_hash": "694e0fbd0c68badf134975c3050b787a9638026140628085babc82974e2fe03d"
+  },
+  {
+    "chunk_id": "kb:personal-profile-engineering-philosophy:career-timeline-snapshot",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Personal Profile & Engineering Philosophy",
+    "topic": "Career Timeline Snapshot",
+    "heading": "Personal Profile & Engineering Philosophy > Career Timeline Snapshot",
+    "char_count": 1015,
+    "content_hash": "e14ef94cc8be20b3cdf8f5d2db42ae94f92e76d15ae0e97197b7185c4ebd74a4"
+  },
+  {
+    "chunk_id": "kb:personal-profile-engineering-philosophy:career-timeline-snapshot-2",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Personal Profile & Engineering Philosophy",
+    "topic": "Career Timeline Snapshot",
+    "heading": "Personal Profile & Engineering Philosophy > Career Timeline Snapshot",
+    "char_count": 719,
+    "content_hash": "5fd30fb7337869171b950c8900a36757bcb982759551f387752d9c5de0601163"
+  },
+  {
+    "chunk_id": "kb:education-academic-foundation:academic-qualifications-summary",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Education & Academic Foundation",
+    "topic": "Academic Qualifications Summary",
+    "heading": "Education & Academic Foundation > Academic Qualifications Summary",
+    "char_count": 756,
+    "content_hash": "5924023eae34e611f8aee682d3cb586e000b9028b6ad0a6e2d3bc6b5f511a1bc"
+  },
+  {
+    "chunk_id": "kb:education-academic-foundation:b-tech-cse-intermediate-secondary-details",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Education & Academic Foundation",
+    "topic": "B.Tech CSE, Intermediate & Secondary Details",
+    "heading": "Education & Academic Foundation > B.Tech CSE, Intermediate & Secondary Details",
+    "char_count": 980,
+    "content_hash": "18a2f74cf92bbb32acd5a0e875a1f032548ef2e3bcd99524aea121bada9d282e"
+  },
+  {
+    "chunk_id": "kb:education-academic-foundation:applied-computer-science-ai-competency-domains",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Education & Academic Foundation",
+    "topic": "Applied Computer Science & AI Competency Domains",
+    "heading": "Education & Academic Foundation > Applied Computer Science & AI Competency Domains",
+    "char_count": 1021,
+    "content_hash": "271f6f7a402e5c928f9bfbe0f7e92594c48e8ec8e06b1cbfed1480d83ecf701b"
+  },
+  {
+    "chunk_id": "kb:technical-skills-engineering-capabilities:core-daily-strengths-programming-languages",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Technical Skills & Engineering Capabilities",
+    "topic": "Core Daily Strengths & Programming Languages",
+    "heading": "Technical Skills & Engineering Capabilities > Core Daily Strengths & Programming Languages",
+    "char_count": 818,
+    "content_hash": "37cf1afd6d4d2cc201098a4de7735f9fd4837c418a3a5a8b57d73be4b975960a"
+  },
+  {
+    "chunk_id": "kb:technical-skills-engineering-capabilities:full-stack-backend-security-technologies",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Technical Skills & Engineering Capabilities",
+    "topic": "Full-Stack, Backend & Security Technologies",
+    "heading": "Technical Skills & Engineering Capabilities > Full-Stack, Backend & Security Technologies",
+    "char_count": 714,
+    "content_hash": "9d9bad3604f00bc194fa1a20e323fc8607e41468abcb34e512fa935e364fb8f0"
+  },
+  {
+    "chunk_id": "kb:technical-skills-engineering-capabilities:machine-learning-deep-learning-nlp-speech-stack",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Technical Skills & Engineering Capabilities",
+    "topic": "Machine Learning, Deep Learning, NLP & Speech Stack",
+    "heading": "Technical Skills & Engineering Capabilities > Machine Learning, Deep Learning, NLP & Speech Stack",
+    "char_count": 1003,
+    "content_hash": "9a5ee2c8b40a1360cece29f738e40e820e96510d55a4e3370a23f9ac329894ca"
+  },
+  {
+    "chunk_id": "kb:technical-skills-engineering-capabilities:cloud-databases-mlops-stack",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Technical Skills & Engineering Capabilities",
+    "topic": "Cloud, Databases & MLOps Stack",
+    "heading": "Technical Skills & Engineering Capabilities > Cloud, Databases & MLOps Stack",
+    "char_count": 398,
+    "content_hash": "10843684afcae1e0bb7d3bc0d1059fa76121a94d9dcc0bc7a0c64b9a27a837f9"
+  },
+  {
+    "chunk_id": "kb:internships-training-industry-simulations:experience-training-chronology-overview",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Internships, Training & Industry Simulations",
+    "topic": "Experience & Training Chronology Overview",
+    "heading": "Internships, Training & Industry Simulations > Experience & Training Chronology Overview",
+    "char_count": 1051,
+    "content_hash": "8291fec71dc8146c6df6c4b969d684370c5bdf1fb653bf6b26e9dbdddb0c40d4"
+  },
+  {
+    "chunk_id": "kb:internships-training-industry-simulations:iiit-hyderabad-speech-lab-ltrc-research-internship-dec-2024-may-2025",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Internships, Training & Industry Simulations",
+    "topic": "IIIT Hyderabad Speech Lab (LTRC) Research Internship (Dec 2024 – May 2025)",
+    "heading": "Internships, Training & Industry Simulations > IIIT Hyderabad Speech Lab (LTRC) Research Internship (Dec 2024 – May 2025)",
+    "char_count": 1058,
+    "content_hash": "cfa4eb24d5d68ff4c7c79d19966c02eefe44def090f6262026bfe92f2e2de479"
+  },
+  {
+    "chunk_id": "kb:internships-training-industry-simulations:ihub-data-iiit-hyderabad-ai-ml-training-tcs-ion-job-achiever",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Internships, Training & Industry Simulations",
+    "topic": "iHub-Data IIIT Hyderabad AI/ML Training & TCS iON Job Achiever",
+    "heading": "Internships, Training & Industry Simulations > iHub-Data IIIT Hyderabad AI/ML Training & TCS iON Job Achiever",
+    "char_count": 778,
+    "content_hash": "6a025449842390d3f5bbde8278ee1b54239621de776f1a1caa0d3ca9f72cb53e"
+  },
+  {
+    "chunk_id": "kb:internships-training-industry-simulations:forage-virtual-job-simulations-tcs-digital-pending-offer",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Internships, Training & Industry Simulations",
+    "topic": "Forage Virtual Job Simulations & TCS Digital Pending Offer",
+    "heading": "Internships, Training & Industry Simulations > Forage Virtual Job Simulations & TCS Digital Pending Offer",
+    "char_count": 861,
+    "content_hash": "4d129af99a3f7c3a8f1836826fb59f743c1c2e91b463828e27db21c0855a8397"
+  },
+  {
+    "chunk_id": "kb:iiit-hyderabad-speech-lab-ltrc-research-details:research-problem-architecture-context",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "IIIT Hyderabad Speech Lab (LTRC) Research Details",
+    "topic": "Research Problem & Architecture Context",
+    "heading": "IIIT Hyderabad Speech Lab (LTRC) Research Details > Research Problem & Architecture Context",
+    "char_count": 859,
+    "content_hash": "52a010ac5df6cea05c79444dfa7216b2d49635a8e0841478b52d8f8269b76c14"
+  },
+  {
+    "chunk_id": "kb:iiit-hyderabad-speech-lab-ltrc-research-details:experiment-1-frame-level-rvad-evaluation-short-gap-recovery",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "IIIT Hyderabad Speech Lab (LTRC) Research Details",
+    "topic": "Experiment 1: Frame-Level rVAD Evaluation & Short-Gap Recovery",
+    "heading": "IIIT Hyderabad Speech Lab (LTRC) Research Details > Experiment 1: Frame-Level rVAD Evaluation & Short-Gap Recovery",
+    "char_count": 1138,
+    "content_hash": "43c7be6232c3d970f74e5c22a04f9241bba316157c594901404187e4724e7334"
+  },
+  {
+    "chunk_id": "kb:iiit-hyderabad-speech-lab-ltrc-research-details:experiment-1-frame-level-rvad-evaluation-short-gap-recovery-2",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "IIIT Hyderabad Speech Lab (LTRC) Research Details",
+    "topic": "Experiment 1: Frame-Level rVAD Evaluation & Short-Gap Recovery",
+    "heading": "IIIT Hyderabad Speech Lab (LTRC) Research Details > Experiment 1: Frame-Level rVAD Evaluation & Short-Gap Recovery",
+    "char_count": 956,
+    "content_hash": "9f2d2b45ac46b84713d7520109481c75cd0682a4d227b57e52c24c4beafd1ba0"
+  },
+  {
+    "chunk_id": "kb:iiit-hyderabad-speech-lab-ltrc-research-details:experiment-2-whisperx-forced-word-alignment-audit",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "IIIT Hyderabad Speech Lab (LTRC) Research Details",
+    "topic": "Experiment 2: WhisperX Forced Word Alignment Audit",
+    "heading": "IIIT Hyderabad Speech Lab (LTRC) Research Details > Experiment 2: WhisperX Forced Word Alignment Audit",
+    "char_count": 1025,
+    "content_hash": "c5db5e65260e2dc423116a6f4a626f3b5ae43b8174cfbd2b9ad051d06e1f2111"
+  },
+  {
+    "chunk_id": "kb:iiit-hyderabad-speech-lab-ltrc-research-details:experiment-3-subtitle-gap-non-speech-analysis-scientific-caveats",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "IIIT Hyderabad Speech Lab (LTRC) Research Details",
+    "topic": "Experiment 3: Subtitle-Gap Non-Speech Analysis & Scientific Caveats",
+    "heading": "IIIT Hyderabad Speech Lab (LTRC) Research Details > Experiment 3: Subtitle-Gap Non-Speech Analysis & Scientific Caveats",
+    "char_count": 636,
+    "content_hash": "9f843866595b73d4261f7d5dc7bea61243259bbfcd4e277d9f0fc2a222b5dfa8"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:portfolio-project-index",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Portfolio Project Index",
+    "heading": "Project Technical Architectures & Engineering Decisions > Portfolio Project Index",
+    "char_count": 870,
+    "content_hash": "e7a11d30fc2427cf11a2fa999f9f20ede121be19fb298895e32d4ecb9efdf9e9"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:portfolio-project-index-2",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Portfolio Project Index",
+    "heading": "Project Technical Architectures & Engineering Decisions > Portfolio Project Index",
+    "char_count": 977,
+    "content_hash": "1383cd1ad206a7c3026a85b377c9fac6a7fa1adc9b9136462e9ccc761a5e570f"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:portfolio-project-index-3",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Portfolio Project Index",
+    "heading": "Project Technical Architectures & Engineering Decisions > Portfolio Project Index",
+    "char_count": 1047,
+    "content_hash": "38faae738d5b0e78d6e73f8db689f531fe453ee0adf5822fa8a430770f9af319"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:portfolio-project-index-4",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Portfolio Project Index",
+    "heading": "Project Technical Architectures & Engineering Decisions > Portfolio Project Index",
+    "char_count": 729,
+    "content_hash": "89d687a23d20aa0357a448cfad8b89b3b2ac8756b98ad04cabef20294607f04d"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:enterprise-ready-rag-agent-architecture-decisions",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Enterprise-Ready RAG Agent — Architecture & Decisions",
+    "heading": "Project Technical Architectures & Engineering Decisions > Enterprise-Ready RAG Agent — Architecture & Decisions",
+    "char_count": 1059,
+    "content_hash": "c4a0c437109da57e94929980c8a044964f6825223bf2abd4d425e99cd7dc2ffb"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:enterprise-ready-rag-agent-architecture-decisions-2",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Enterprise-Ready RAG Agent — Architecture & Decisions",
+    "heading": "Project Technical Architectures & Engineering Decisions > Enterprise-Ready RAG Agent — Architecture & Decisions",
+    "char_count": 677,
+    "content_hash": "196ac1041d992838d3b06118c30777a2a1a1909267e6a145201f259e7b0934dc"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:vehicle-insurance-mlops-pipeline-architecture-decisions",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Vehicle Insurance MLOps Pipeline — Architecture & Decisions",
+    "heading": "Project Technical Architectures & Engineering Decisions > Vehicle Insurance MLOps Pipeline — Architecture & Decisions",
+    "char_count": 1187,
+    "content_hash": "9e05160fa15d7526ebfcbb52933c704e0de299dd772bee6085a8593def31ee64"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:smart-feedback-collection-analysis-system-architecture-decisions",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Smart Feedback Collection & Analysis System — Architecture & Decisions",
+    "heading": "Project Technical Architectures & Engineering Decisions > Smart Feedback Collection & Analysis System — Architecture & Decisions",
+    "char_count": 936,
+    "content_hash": "f6dac7b059a052a32d2b2445ede86034ca02b456dcec39255297a112bc37cd99"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:ats-resume-expert-pro-architecture-decisions",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "ATS Resume Expert Pro — Architecture & Decisions",
+    "heading": "Project Technical Architectures & Engineering Decisions > ATS Resume Expert Pro — Architecture & Decisions",
+    "char_count": 882,
+    "content_hash": "1fe13de34bdaabfa74a5b5dfe42487dc1b00689211fbca4b9e6366f5552a0f6c"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:ai-virtual-interior-designer-architecture-decisions",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "AI Virtual Interior Designer — Architecture & Decisions",
+    "heading": "Project Technical Architectures & Engineering Decisions > AI Virtual Interior Designer — Architecture & Decisions",
+    "char_count": 680,
+    "content_hash": "879402719189f790b150bf3bae700ec05450791ac06874fb2d551ea515d30357"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:crop-recommendation-system-architecture-decisions",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Crop Recommendation System — Architecture & Decisions",
+    "heading": "Project Technical Architectures & Engineering Decisions > Crop Recommendation System — Architecture & Decisions",
+    "char_count": 1012,
+    "content_hash": "a5192655492a4675fc8112fc4938f07331c0ebecf4e5076ab04c04da5514247f"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:real-time-flight-fare-prediction-architecture-decisions",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Real-Time Flight Fare Prediction — Architecture & Decisions",
+    "heading": "Project Technical Architectures & Engineering Decisions > Real-Time Flight Fare Prediction — Architecture & Decisions",
+    "char_count": 868,
+    "content_hash": "f5a13b55178fcd68e129016614c0b9e457acf20e1b2c45625642b8476f2170ad"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:clearview-interactive-air-quality-insights-architecture-decisions",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "ClearView – Interactive Air Quality Insights — Architecture & Decisions",
+    "heading": "Project Technical Architectures & Engineering Decisions > ClearView – Interactive Air Quality Insights — Architecture & Decisions",
+    "char_count": 1166,
+    "content_hash": "4ab9922cb03306c2aa5f19a55f8cbdcb36cff6a915719fe0c6e29c40f76a5750"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:polyglot-ai-language-detection-translation-architecture-decisions",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Polyglot AI – Language Detection & Translation — Architecture & Decisions",
+    "heading": "Project Technical Architectures & Engineering Decisions > Polyglot AI – Language Detection & Translation — Architecture & Decisions",
+    "char_count": 934,
+    "content_hash": "efe53a909b74df9420308c299ec0f836d5f3bdf73846a714bc9e88884c00213c"
+  },
+  {
+    "chunk_id": "kb:project-technical-architectures-engineering-decisions:cloudcast-weather-app-architecture-decisions",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Project Technical Architectures & Engineering Decisions",
+    "topic": "Cloudcast Weather App — Architecture & Decisions",
+    "heading": "Project Technical Architectures & Engineering Decisions > Cloudcast Weather App — Architecture & Decisions",
+    "char_count": 539,
+    "content_hash": "2950934979b90975afbd14d843655a303f72f52b843edc6954330cd7522b0dda"
+  },
+  {
+    "chunk_id": "kb:certifications-courses-verified-credentials:complete-credentials-inventory-10-verified-credentials",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Certifications, Courses & Verified Credentials",
+    "topic": "Complete Credentials Inventory (10 Verified Credentials)",
+    "heading": "Certifications, Courses & Verified Credentials > Complete Credentials Inventory (10 Verified Credentials)",
+    "char_count": 1122,
+    "content_hash": "8a371817b4d7c1444b9bbd39f278a141ecf7e8dd8617e8ee9b18e5f4a3873119"
+  },
+  {
+    "chunk_id": "kb:certifications-courses-verified-credentials:complete-credentials-inventory-10-verified-credentials-2",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Certifications, Courses & Verified Credentials",
+    "topic": "Complete Credentials Inventory (10 Verified Credentials)",
+    "heading": "Certifications, Courses & Verified Credentials > Complete Credentials Inventory (10 Verified Credentials)",
+    "char_count": 1084,
+    "content_hash": "8409108252aa2a7e600dcdc8ab92ac20a0b46ee3b6f7477d902c69a790de8201"
+  },
+  {
+    "chunk_id": "kb:certifications-courses-verified-credentials:complete-credentials-inventory-10-verified-credentials-3",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Certifications, Courses & Verified Credentials",
+    "topic": "Complete Credentials Inventory (10 Verified Credentials)",
+    "heading": "Certifications, Courses & Verified Credentials > Complete Credentials Inventory (10 Verified Credentials)",
+    "char_count": 331,
+    "content_hash": "effbfa1ba08fb670e716b5c0486776fc0e01f7a78eb8b344f7dd1bcfa7eedbe1"
+  },
+  {
+    "chunk_id": "kb:certifications-courses-verified-credentials:ai-speech-research-aws-coursework-details",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Certifications, Courses & Verified Credentials",
+    "topic": "AI, Speech Research & AWS Coursework Details",
+    "heading": "Certifications, Courses & Verified Credentials > AI, Speech Research & AWS Coursework Details",
+    "char_count": 664,
+    "content_hash": "cd23dcad13285b7d62a0b11f03295f53fef4fdaff319088e327276d71cc597d4"
+  },
+  {
+    "chunk_id": "kb:certifications-courses-verified-credentials:tcs-ion-aptitude-get-it-british-council-assessments",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Certifications, Courses & Verified Credentials",
+    "topic": "TCS iON Aptitude, GET-IT & British Council Assessments",
+    "heading": "Certifications, Courses & Verified Credentials > TCS iON Aptitude, GET-IT & British Council Assessments",
+    "char_count": 711,
+    "content_hash": "7192c7a420c200624e1621e82d1db4c33f6db12aa560bcc1959bd4b70df9be77"
+  },
+  {
+    "chunk_id": "kb:certifications-courses-verified-credentials:forage-industry-data-analytics-simulations",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Certifications, Courses & Verified Credentials",
+    "topic": "Forage Industry Data Analytics Simulations",
+    "heading": "Certifications, Courses & Verified Credentials > Forage Industry Data Analytics Simulations",
+    "char_count": 371,
+    "content_hash": "9d54167fb43ab8125ec6d873ce977fc2b7742ad83d8a8a5dc89e8fa61ae00817"
+  },
+  {
+    "chunk_id": "kb:achievements-campus-leadership-scope-boundaries:competitive-benchmarks-quantitative-achievements",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Achievements, Campus Leadership & Scope Boundaries",
+    "topic": "Competitive Benchmarks & Quantitative Achievements",
+    "heading": "Achievements, Campus Leadership & Scope Boundaries > Competitive Benchmarks & Quantitative Achievements",
+    "char_count": 734,
+    "content_hash": "8ea48be3ec6304a5a07a5862673f3bcb3fb43dac1e7ca56f97390853195d1e79"
+  },
+  {
+    "chunk_id": "kb:achievements-campus-leadership-scope-boundaries:campus-leadership-mentoring-jntuh-manthani",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Achievements, Campus Leadership & Scope Boundaries",
+    "topic": "Campus Leadership & Mentoring (JNTUH Manthani)",
+    "heading": "Achievements, Campus Leadership & Scope Boundaries > Campus Leadership & Mentoring (JNTUH Manthani)",
+    "char_count": 533,
+    "content_hash": "e643239c8bcbc7c443a85695a0a969a679df36474de0c3e80277a0205ed907bf"
+  },
+  {
+    "chunk_id": "kb:achievements-campus-leadership-scope-boundaries:strict-non-fabrication-scope-boundaries",
+    "source": "knowledge/detailed_knowledge.md",
+    "domain": "Achievements, Campus Leadership & Scope Boundaries",
+    "topic": "Strict Non-Fabrication & Scope Boundaries",
+    "heading": "Achievements, Campus Leadership & Scope Boundaries > Strict Non-Fabrication & Scope Boundaries",
+    "char_count": 621,
+    "content_hash": "606618c9467456131ba98c2f453b971f85953a6c5daadedb0cbd2371a8c80284"
+  }
+]

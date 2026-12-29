@@ -12,6 +12,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
 from prompts import SYSTEM_PROMPT
 from retrieval import PortfolioKnowledgeEngine, normalize_text, normalize_tokens
+from verifier import verify_response
 
 load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env", override=False)
 
@@ -1025,6 +1026,108 @@ class PortfolioAssistantService:
             raise last_exc
         raise TimeoutError("No LLM provider succeeded within deadline.")
 
+    @staticmethod
+    def _strip_markdown_headings(text: str) -> str:
+        lines = []
+        for line in (text or "").splitlines():
+            stripped = re.sub(r"^#{1,6}\s*", "", line).strip()
+            if stripped:
+                lines.append(stripped)
+        return "\n".join(lines)
+
+    @classmethod
+    def _build_extractive_fallback(
+        cls,
+        top_hit: dict | None,
+        fallback_text: str | None = None,
+        max_chars: int = 520,
+    ) -> str | None:
+        raw_body = top_hit["text"] if top_hit else (fallback_text or "")
+        cleaned = cls._strip_markdown_headings(raw_body)
+        if not cleaned:
+            return None
+        if len(cleaned) > max_chars:
+            cut = cleaned[:max_chars]
+            last_period = max(cut.rfind(". "), cut.rfind("\n"))
+            if last_period > max_chars // 2:
+                cut = cut[: last_period + 1]
+            else:
+                cut = cut.rsplit(" ", 1)[0] + "..."
+            cleaned = cut.strip()
+        cid = top_hit["chunk_id"] if top_hit else None
+        cite_suffix = f" [{cid}]" if cid else ""
+        return f"From Saketh's portfolio records: {cleaned}{cite_suffix}"
+
+    def _structured_citations_for_intent(
+        self,
+        intent: str,
+        secondary_intents: list[str] | None = None,
+        matched_pids: list[int] | None = None,
+        query: str = "",
+    ) -> list[dict[str, str]]:
+        ordered = [intent, *(secondary_intents or [])]
+        out: list[dict[str, str]] = []
+        seen: set[str] = set()
+        projects_by_id = {p["id"]: p for p in self.kb.facts.get("projects", [])}
+
+        def add_cit(cid: str, domain: str, topic: str) -> None:
+            if cid not in seen:
+                seen.add(cid)
+                out.append({"chunk_id": cid, "domain": domain, "topic": topic})
+
+        for cur in ordered:
+            if cur == "PROJECT_DETAIL" and matched_pids:
+                for pid in matched_pids:
+                    proj = projects_by_id.get(pid)
+                    name = proj["name"] if proj else f"Project {pid}"
+                    add_cit(f"facts:projects/{pid}", "Canonical Engineering Projects", name)
+            elif cur == "PROJECT_DISCOVERY":
+                if matched_pids:
+                    for pid in matched_pids:
+                        proj = projects_by_id.get(pid)
+                        name = proj["name"] if proj else f"Project {pid}"
+                        add_cit(f"facts:projects/{pid}", "Canonical Engineering Projects", name)
+                else:
+                    add_cit("facts:projects", "Canonical Engineering Projects", "Portfolio Projects")
+            elif cur == "ALL_PROJECTS":
+                add_cit("facts:projects", "Canonical Engineering Projects", "All 10 Portfolio Projects")
+            elif cur == "CERTIFICATIONS":
+                add_cit("facts:certifications", "Certifications & Credentials", "Verified Certifications & Exam Scores")
+            elif cur == "RESUME":
+                add_cit("facts:contact/resume", "Profile & Contact", "Resume PDF")
+            elif cur == "CONTACT":
+                add_cit("facts:contact", "Profile & Contact", "Public Contact & Profiles")
+            elif cur == "EDUCATION":
+                add_cit("facts:education", "Education & Academic Foundation", "Academic Qualifications")
+            elif cur == "LEADERSHIP":
+                add_cit("facts:leadership", "Campus Leadership", "Leadership & Mentoring")
+            elif cur == "SKILLS":
+                add_cit("facts:skills", "Technical Skills", "Verified Technical Skills")
+            elif cur == "CAREER_AND_EXPERIENCE":
+                raw_words = set(normalize_tokens(query, expand_synonyms=False))
+                if raw_words & {"availability", "available", "offer", "status", "tcs"}:
+                    add_cit("facts:career_status", "Career Status", "TCS Digital Offer & Availability")
+                if raw_words & {"deloitte", "tata", "forage", "intern", "internship", "iiit", "ihub", "training", "research"} or not out:
+                    add_cit("facts:experience_and_training", "Internships & Experience", "Research & Training History")
+            elif cur == "GENERAL_PROFILE":
+                add_cit("facts:profile", "Personal Profile", "Profile & Location")
+
+        return out
+
+    def _stage_citation_for_project(self, project_name: str) -> dict[str, str]:
+        proj_low = (project_name or "").lower()
+        for rec in self.kb.chunk_records:
+            if "project technical architectures" in rec["domain"].lower() and proj_low in rec["topic"].lower():
+                return {"chunk_id": rec["chunk_id"], "domain": rec["domain"], "topic": rec["topic"]}
+        proj = self.kb.validate_project_reference(project_title=project_name)
+        if proj:
+            return {
+                "chunk_id": f"facts:projects/{proj['id']}",
+                "domain": "Canonical Engineering Projects",
+                "topic": proj["name"],
+            }
+        return {"chunk_id": "facts:projects", "domain": "Canonical Engineering Projects", "topic": project_name}
+
     def answer_with_meta(
         self,
         session_id: str,
@@ -1045,12 +1148,21 @@ class PortfolioAssistantService:
             "fallback_count": 0,
             "total_ms": 0.0,
             "execution_path": "unknown",
+            "sparse_top_score": 0.0,
+            "dense_top_score": None,
+            "rrf_top_score": 0.0,
+            "dense_available": self.kb.is_dense_available(),
+            "retrieved_chunk_ids": [],
+            "citations": [],
+            "verification_passed": None,
+            "ungrounded_numbers": [],
+            "citation_coverage": None,
         }
 
         session = self.sessions.snapshot(session_id)
         validated_ctx = self._resolve_validated_context(context)
 
-        # Step 1: Fast-path conversational / identity / safety routing
+        # Step 1: Fast-path conversational / identity / safety / phone-privacy routing
         has_topic = bool(session.last_topic or session.active_context or validated_ctx)
         fast_intent, fast_reply = self._classify_fast_path(question, has_substantive_topic=has_topic)
         if fast_reply is not None:
@@ -1135,11 +1247,18 @@ class PortfolioAssistantService:
                     active_context=validated_ctx if intent == "PROJECT_DETAIL" else None,
                     expected_generation=session.generation_token,
                 )
+                det_cids = det_listed_pids if det_listed_pids is not None else (new_pids or None)
+                meta["citations"] = self._structured_citations_for_intent(
+                    intent,
+                    secondary_intents=secondary_intents,
+                    matched_pids=det_cids,
+                    query=standalone_query,
+                )
                 meta["execution_path"] = "deterministic"
                 meta["total_ms"] = round((time.monotonic() - t_start) * 1000, 1)
                 return direct_reply, intent, meta
 
-        # Step 5: Structured + Markdown evidence retrieval
+        # Step 5: Structured + Hybrid Markdown evidence retrieval
         t_ret = time.monotonic()
         structured_evidence, matched_pids = self.kb.lookup_structured(
             intent,
@@ -1147,6 +1266,12 @@ class PortfolioAssistantService:
             forced_project_ids=forced_pids,
             secondary_intents=secondary_intents,
             cert_ids=followup_cert_ids,
+        )
+        structured_citations = self._structured_citations_for_intent(
+            intent,
+            secondary_intents=secondary_intents,
+            matched_pids=matched_pids,
+            query=standalone_query,
         )
         active_ctx = validated_ctx or (session.active_context if is_followup else None)
         stage_filter = None
@@ -1159,23 +1284,74 @@ class PortfolioAssistantService:
                 active_ctx.get("stage_index"),
             )
             md_query = f"{active_ctx['project_name']} {resolved_stage_title} {question}"
-        md_chunks, _ = self.kb.search_markdown(md_query, k=4, stage_filter=stage_filter)
+
+        hybrid_hits: list[dict] = []
+        md_blocks: list[str] = []
+        kb_citations: list[dict[str, str]] = []
+
+        # Respect instance-level monkeypatches on search_markdown (e.g., offline abstention tests)
+        search_md_overridden = "search_markdown" in self.kb.__dict__
+        if stage_filter or search_md_overridden:
+            md_chunks, sparse_top = self.kb.search_markdown(md_query, k=4, stage_filter=stage_filter)
+            meta["sparse_top_score"] = round(float(sparse_top), 6)
+            meta["dense_top_score"] = None
+            meta["rrf_top_score"] = 0.0
+            meta["dense_available"] = False if search_md_overridden else self.kb.is_dense_available()
+            if stage_filter and md_chunks:
+                st_cit = self._stage_citation_for_project(active_ctx["project_name"])
+                kb_citations.append(st_cit)
+                meta["retrieved_chunk_ids"] = [st_cit["chunk_id"]]
+                for raw_chunk in md_chunks:
+                    md_blocks.append(
+                        f"[{st_cit['chunk_id']} | {st_cit['domain']} > {st_cit['topic']}]\n{raw_chunk}"
+                    )
+            else:
+                md_blocks = list(md_chunks)
+        else:
+            allow_cold_load = (effective_deadline - time.monotonic()) >= 2.5
+            hybrid_hits, rstats = self.kb.hybrid_search_with_meta(
+                md_query,
+                k=4,
+                allow_cold_load=allow_cold_load,
+            )
+            meta["sparse_top_score"] = rstats["sparse_top_score"]
+            meta["dense_top_score"] = rstats["dense_top_score"]
+            meta["rrf_top_score"] = rstats["rrf_top_score"]
+            meta["dense_available"] = rstats["dense_available"]
+            meta["retrieved_chunk_ids"] = rstats["retrieved_chunk_ids"]
+
+            should_abstain = self.kb.should_abstain_unstructured(
+                has_structured_match=bool(structured_evidence),
+                sparse_top_score=rstats["sparse_top_score"],
+                dense_available=rstats["dense_available"],
+                dense_top_score=rstats["dense_top_score"],
+            )
+            if not should_abstain:
+                for hit in hybrid_hits:
+                    cid = hit["chunk_id"]
+                    dom = hit["domain"]
+                    top = hit["topic"]
+                    kb_citations.append({"chunk_id": cid, "domain": dom, "topic": top})
+                    md_blocks.append(f"[{cid} | {dom} > {top}]\n{hit['text']}")
+
         meta["retrieval_ms"] = round((time.monotonic() - t_ret) * 1000, 1)
 
-        if not structured_evidence and not md_chunks:
+        if not structured_evidence and not md_blocks:
             fallback = (
                 "I don't have specific information about that in Saketh's portfolio knowledge base. "
                 "You can ask about his projects, IIIT Hyderabad research, technical skills, or reach him directly at saketh1805@gmail.com."
             )
+            meta["citations"] = []
             meta["execution_path"] = "abstain"
             meta["total_ms"] = round((time.monotonic() - t_start) * 1000, 1)
             return fallback, "LOW_RELEVANCE_ABSTAIN", meta
 
         evidence_blocks = []
         if structured_evidence:
-            evidence_blocks.append(f"[AUTHORITATIVE STRUCTURED RECORDS]\n{structured_evidence}")
-        if md_chunks:
-            evidence_blocks.append("[DETAILED TECHNICAL & RESEARCH RECORDS]\n" + "\n\n---\n\n".join(md_chunks))
+            facts_tag = ", ".join(c["chunk_id"] for c in structured_citations) or "facts:registry"
+            evidence_blocks.append(f"[AUTHORITATIVE STRUCTURED RECORDS | {facts_tag}]\n{structured_evidence}")
+        if md_blocks:
+            evidence_blocks.append("[DETAILED TECHNICAL & RESEARCH RECORDS]\n" + "\n\n---\n\n".join(md_blocks))
 
         full_context = "\n\n====================\n\n".join(evidence_blocks)
 
@@ -1238,14 +1414,64 @@ class PortfolioAssistantService:
                 meta,
             )
 
+        # Step 6: Deterministic post-generation citation & numeric grounding verification
+        final_citations = list(kb_citations) if kb_citations else list(structured_citations)
+        allowed_ids = {c["chunk_id"] for c in kb_citations} | {c["chunk_id"] for c in structured_citations}
+        ver_res = verify_response(
+            answer=reply,
+            allowed_citation_ids=allowed_ids,
+            supplied_context=full_context,
+            question=question,
+        )
+        meta["verification_passed"] = ver_res.passed
+        meta["ungrounded_numbers"] = ver_res.ungrounded_numbers
+        meta["citation_coverage"] = ver_res.citation_coverage
+
+        execution_path = "llm"
+        final_intent = intent
+        if not ver_res.passed:
+            logger.warning(
+                "Verifier rejected LLM answer: invalid_citations=%d ungrounded_numbers=%d",
+                len(ver_res.invalid_citations),
+                len(ver_res.ungrounded_numbers),
+            )
+            top_hit = hybrid_hits[0] if hybrid_hits else None
+            extractive = self._build_extractive_fallback(
+                top_hit,
+                fallback_text=md_blocks[0] if (top_hit is None and md_blocks) else None,
+            )
+            if extractive:
+                reply = clean_typography(extractive)
+                if top_hit is not None:
+                    final_citations = [
+                        {
+                            "chunk_id": top_hit["chunk_id"],
+                            "domain": top_hit["domain"],
+                            "topic": top_hit["topic"],
+                        }
+                    ]
+                elif kb_citations:
+                    final_citations = [kb_citations[0]]
+                execution_path = "verifier_fallback"
+            else:
+                reply = (
+                    "I don't have verified portfolio context to support a complete answer to that question. "
+                    "You can ask about Saketh's 10 projects, IIIT Hyderabad research, or reach him at saketh1805@gmail.com."
+                )
+                final_citations = []
+                final_intent = "LOW_RELEVANCE_ABSTAIN"
+                execution_path = "verifier_fallback"
+
+        meta["citations"] = final_citations
+
         listed_pids = None
         listed_cids = None
-        if intent in {"ALL_PROJECTS", "PROJECT_DISCOVERY"} or "ALL_PROJECTS" in secondary_intents:
+        if final_intent in {"ALL_PROJECTS", "PROJECT_DISCOVERY"} or "ALL_PROJECTS" in secondary_intents:
             listed_pids = matched_pids if matched_pids else [p["id"] for p in self.kb.facts["projects"]]
-        if intent == "CERTIFICATIONS" or "CERTIFICATIONS" in secondary_intents:
+        if final_intent == "CERTIFICATIONS" or "CERTIFICATIONS" in secondary_intents:
             listed_cids = [c["id"] for c in self.kb.facts["certifications"]]
 
-        if matched_pids and intent == "PROJECT_DETAIL":
+        if matched_pids and final_intent == "PROJECT_DETAIL":
             proj_names = [
                 p["name"] for p in self.kb.facts["projects"] if p["id"] in matched_pids
             ]
@@ -1254,15 +1480,15 @@ class PortfolioAssistantService:
             new_ctx = active_ctx
         else:
             new_topic = standalone_query if not is_followup else session.last_topic
-            new_pids = matched_pids if (matched_pids and intent == "PROJECT_DETAIL") else ([] if not is_followup else session.last_project_ids)
-            new_ctx = active_ctx if (intent == "PROJECT_DETAIL" or is_followup) else None
+            new_pids = matched_pids if (matched_pids and final_intent == "PROJECT_DETAIL") else ([] if not is_followup else session.last_project_ids)
+            new_ctx = active_ctx if (final_intent == "PROJECT_DETAIL" or is_followup) else None
 
         self.sessions.record_turn(
             session_id,
             question,
             reply,
             last_topic=new_topic,
-            last_intent=intent,
+            last_intent=final_intent,
             last_project_ids=new_pids,
             last_listed_project_ids=listed_pids,
             last_listed_cert_ids=listed_cids,
@@ -1270,9 +1496,9 @@ class PortfolioAssistantService:
             expected_generation=session.generation_token,
         )
 
-        meta["execution_path"] = "llm"
+        meta["execution_path"] = execution_path
         meta["total_ms"] = round((time.monotonic() - t_start) * 1000, 1)
-        return reply, intent, meta
+        return reply, final_intent, meta
 
     def answer(
         self,

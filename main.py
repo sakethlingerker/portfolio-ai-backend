@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from conversation import PortfolioAssistantService
+from retrieval import EMBEDDING_MODEL_NAME
 
 # override=False ensures Render environment variables take precedence over local .env
 load_dotenv(override=False)
@@ -139,10 +140,17 @@ class ResetRequest(BaseModel):
     session_id: str = Field(..., min_length=4, max_length=80)
 
 
+class Citation(BaseModel):
+    chunk_id: str
+    domain: str
+    topic: str
+
+
 class ChatResponse(BaseModel):
     answer: str
     intent: str
     session_id: str
+    citations: list[Citation] = Field(default_factory=list)
 
 
 @app.get("/")
@@ -161,6 +169,8 @@ def readiness_check():
         "projects_indexed": projects_count,
         "markdown_chunks": len(assistant_service.kb.docs),
         "api_key_configured": api_key_present,
+        "dense_available": assistant_service.kb.is_dense_available(),
+        "embedding_model": EMBEDDING_MODEL_NAME,
     }
 
 
@@ -199,7 +209,12 @@ def chat_endpoint(payload: ChatRequest):
             meta["fallback_count"],
             meta["total_ms"],
         )
-        return ChatResponse(answer=answer, intent=intent, session_id=session_id)
+        return ChatResponse(
+            answer=answer,
+            intent=intent,
+            session_id=session_id,
+            citations=meta.get("citations", []),
+        )
     except Exception as exc:
         logger.error("req=%s | error=%s", req_id, type(exc).__name__)
         return JSONResponse(
@@ -207,6 +222,7 @@ def chat_endpoint(payload: ChatRequest):
             content={
                 "detail": "The AI assistant encountered a temporary issue. Please try again or email saketh1805@gmail.com.",
                 "session_id": session_id,
+                "citations": [],
             },
         )
 

@@ -1,14 +1,105 @@
-import difflib
-import json
-import math
-import re
 from collections import Counter
+import difflib
+import hashlib
+import json
+import logging
+import math
+import os
 from pathlib import Path
+import re
+import threading
+from typing import Any, Protocol
+import numpy as np
 from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
+
+logger = logging.getLogger("portfolio_ai")
 
 BASE_DIR = Path(__file__).resolve().parent
 FACTS_PATH = BASE_DIR / "knowledge" / "structured_facts.json"
 DETAIL_MD_PATH = BASE_DIR / "knowledge" / "detailed_knowledge.md"
+DATA_DIR = BASE_DIR / "data"
+MODELS_DIR = BASE_DIR / "models"
+
+EMBEDDING_MODEL_NAME = "BAAI/bge-small-en-v1.5"
+EMBEDDING_DIM = 384
+# fastembed 0.10.0 OnnxTextEmbedding.query_embed() does not prepend BGE's query prefix;
+# apply this prefix exactly once on queries and never on indexed passages.
+BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+
+SPARSE_MIN_SIMILARITY = 0.12
+# Provisional threshold calibrated on 10 in-scope vs 10 out-of-scope local bge-small-en-v1.5 probes
+# using the joint gate (no structured match AND sparse < 0.12 AND dense < threshold):
+# 0.65 minimizes out-of-scope false accepts (4 vs 5 at 0.58-0.62) with 0 in-scope false abstentions.
+# Lower dense thresholds are recall-preserving; 0.65 remains provisional pending Step 3 dev-split calibration.
+DENSE_ABSTAIN_THRESHOLD = 0.65
+RRF_K = 60
+RRF_TOP_N = 20
+ENABLE_RERANKER = os.getenv("ENABLE_RERANKER", "false").strip().lower() == "true"
+
+_SHARED_ENCODER_LOCK = threading.Lock()
+_SHARED_ENCODERS: dict[tuple[str, str], Any] = {}
+
+
+class Reranker(Protocol):
+    """Optional post-retrieval reranking interface (V2 hook)."""
+
+    def rerank(self, query: str, hits: list[dict[str, Any]], top_k: int) -> list[dict[str, Any]]: ...
+
+
+class NoOpReranker:
+    """Default pass-through reranker returning top-k RRF-ordered hits unchanged."""
+
+    def rerank(self, query: str, hits: list[dict[str, Any]], top_k: int) -> list[dict[str, Any]]:
+        return hits[:top_k]
+
+
+def _slugify(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return slug or "general"
+
+
+def split_markdown_chunks(
+    md_text: str,
+    source: str = "knowledge/detailed_knowledge.md",
+) -> tuple[list[Any], list[dict[str, Any]]]:
+    """Single source of truth for heading-aware chunking, IDs, and embedded text."""
+    md_splitter = MarkdownHeaderTextSplitter(
+        headers_to_split_on=[("#", "Domain"), ("##", "Topic")]
+    )
+    header_docs = md_splitter.split_text(md_text)
+    splitter = RecursiveCharacterTextSplitter(chunk_size=1100, chunk_overlap=150)
+    docs = splitter.split_documents(header_docs)
+
+    seen_ids: dict[str, int] = {}
+    records: list[dict[str, Any]] = []
+    for doc in docs:
+        domain = str(doc.metadata.get("Domain", "General")).strip()
+        topic = str(doc.metadata.get("Topic", "Overview")).strip()
+        heading = f"{domain} > {topic}"
+        body = doc.page_content
+        # MarkdownHeaderTextSplitter strips # and ## headings into metadata; prepend breadcrumb once.
+        embedded_text = body if body.startswith(heading) else f"{heading}\n{body}"
+        content_hash = hashlib.sha256(embedded_text.encode("utf-8")).hexdigest()
+
+        base_id = f"kb:{_slugify(domain)}:{_slugify(topic)}"
+        count = seen_ids.get(base_id, 0) + 1
+        seen_ids[base_id] = count
+        chunk_id = base_id if count == 1 else f"{base_id}-{count}"
+
+        records.append(
+            {
+                "chunk_id": chunk_id,
+                "source": source,
+                "domain": domain,
+                "topic": topic,
+                "heading": heading,
+                "char_count": len(embedded_text),
+                "content_hash": content_hash,
+                "text": body,
+                "embedded_text": embedded_text,
+            }
+        )
+    return docs, records
 
 STOP_WORDS = {
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
@@ -220,27 +311,42 @@ def extract_features(text: str) -> list[str]:
 
 
 class PortfolioKnowledgeEngine:
-    """Combines deterministic JSON registry lookups with thresholded hybrid Markdown retrieval."""
+    """Combines deterministic JSON registry lookups with TF-IDF + dense hybrid Markdown retrieval."""
 
-    MIN_SIMILARITY = 0.12
+    MIN_SIMILARITY = SPARSE_MIN_SIMILARITY
 
-    def __init__(self):
-        if not FACTS_PATH.exists() or not DETAIL_MD_PATH.exists():
+    def __init__(
+        self,
+        *,
+        facts_path: Path = FACTS_PATH,
+        detail_md_path: Path = DETAIL_MD_PATH,
+        data_dir: Path = DATA_DIR,
+        models_dir: Path = MODELS_DIR,
+        dense_encoder: Any = None,
+        reranker: Reranker | None = None,
+    ):
+        self.facts_path = Path(facts_path)
+        self.detail_md_path = Path(detail_md_path)
+        self.data_dir = Path(data_dir)
+        self.models_dir = Path(models_dir)
+        self.reranker: Reranker = reranker if reranker is not None else NoOpReranker()
+
+        if not self.facts_path.exists() or not self.detail_md_path.exists():
             raise FileNotFoundError("Knowledge files missing inside knowledge/ directory.")
 
-        with open(FACTS_PATH, "r", encoding="utf-8") as f:
+        with open(self.facts_path, "r", encoding="utf-8") as f:
             self.facts = json.load(f)
 
-        with open(DETAIL_MD_PATH, "r", encoding="utf-8") as f:
-            md_text = f.read()
+        md_bytes = self.detail_md_path.read_bytes()
+        self.corpus_hash = hashlib.sha256(md_bytes).hexdigest()
+        md_text = md_bytes.decode("utf-8")
 
-        md_splitter = MarkdownHeaderTextSplitter(
-            headers_to_split_on=[("#", "Domain"), ("##", "Topic")]
+        self.docs, self.chunk_records = split_markdown_chunks(
+            md_text,
+            source="knowledge/detailed_knowledge.md",
         )
-        header_docs = md_splitter.split_text(md_text)
-        splitter = RecursiveCharacterTextSplitter(chunk_size=1100, chunk_overlap=150)
-        self.docs = splitter.split_documents(header_docs)
 
+        # Lexical retriever is TF-IDF (explicitly not BM25).
         self.doc_features = [
             extract_features(" ".join(d.metadata.values()) + " " + d.page_content)
             for d in self.docs
@@ -257,6 +363,183 @@ class PortfolioKnowledgeEngine:
         }
         self.doc_vectors = [self._to_tfidf(feats) for feats in self.doc_features]
         self.project_stage_sections = self._parse_project_sections(md_text)
+
+        self._encoder_lock = threading.Lock()
+        self._encode_lock = threading.Lock()
+        self._encoder = dense_encoder
+        self._encoder_injected = dense_encoder is not None
+        self._dense_encode_failed = False
+        self._dense_assets_ready = False
+        self._vectors: np.ndarray | None = None
+        self._chunks_meta: list[dict[str, Any]] = []
+        self._index_manifest: dict[str, Any] = {}
+        self._load_and_validate_dense_assets()
+
+    def _has_model_cache(self) -> bool:
+        if not self.models_dir.exists() or not self.models_dir.is_dir():
+            return False
+        return any(p.is_file() for p in self.models_dir.rglob("*"))
+
+    def _degrade_dense(self, reason: str) -> None:
+        self._dense_assets_ready = False
+        self._vectors = None
+        self._chunks_meta = []
+        self._index_manifest = {}
+        logger.warning("Dense retrieval unavailable (%s); degrading to TF-IDF sparse-only.", reason)
+
+    def _load_and_validate_dense_assets(self) -> None:
+        vectors_path = self.data_dir / "vectors.npy"
+        meta_path = self.data_dir / "chunks_meta.json"
+        manifest_path = self.data_dir / "index_manifest.json"
+
+        if not (vectors_path.exists() and meta_path.exists() and manifest_path.exists()):
+            self._degrade_dense("missing data index artifacts")
+            return
+
+        if not self._encoder_injected and not self._has_model_cache():
+            self._degrade_dense("missing or empty local models/ cache")
+            return
+
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            chunks_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            vectors = np.load(vectors_path, allow_pickle=False)
+        except Exception as exc:
+            self._degrade_dense(f"corrupt dense artifacts ({type(exc).__name__})")
+            return
+
+        if not isinstance(manifest, dict) or not isinstance(chunks_meta, list):
+            self._degrade_dense("invalid manifest or metadata structure")
+            return
+
+        if manifest.get("model_name") != EMBEDDING_MODEL_NAME or manifest.get("dimension") != EMBEDDING_DIM:
+            self._degrade_dense("manifest model/dimension mismatch")
+            return
+
+        if manifest.get("corpus_hash") != self.corpus_hash:
+            self._degrade_dense("corpus hash mismatch against detailed_knowledge.md")
+            return
+
+        if len(chunks_meta) != len(self.chunk_records) or manifest.get("chunk_count") != len(self.chunk_records):
+            self._degrade_dense("chunk count mismatch")
+            return
+
+        seen_ids: set[str] = set()
+        for meta_row, parsed_row in zip(chunks_meta, self.chunk_records):
+            cid = meta_row.get("chunk_id")
+            if not cid or cid in seen_ids or cid != parsed_row["chunk_id"]:
+                self._degrade_dense("chunk_id alignment mismatch")
+                return
+            seen_ids.add(cid)
+            if meta_row.get("content_hash") != parsed_row["content_hash"]:
+                self._degrade_dense("chunk content_hash mismatch")
+                return
+
+        if not isinstance(vectors, np.ndarray) or vectors.dtype != np.float32:
+            self._degrade_dense("vectors.npy must be float32")
+            return
+        if vectors.shape != (len(self.chunk_records), EMBEDDING_DIM):
+            self._degrade_dense("vectors.npy shape mismatch")
+            return
+        if not np.all(np.isfinite(vectors)):
+            self._degrade_dense("vectors.npy contains non-finite values")
+            return
+        norms = np.linalg.norm(vectors, axis=1)
+        if not np.all(np.abs(norms - 1.0) <= 1e-3):
+            self._degrade_dense("vectors.npy rows are not L2-normalized")
+            return
+
+        self._index_manifest = manifest
+        self._chunks_meta = chunks_meta
+        self._vectors = vectors
+        self._dense_assets_ready = True
+
+    def is_dense_available(self) -> bool:
+        """Checks artifact + local cache + live corpus hash validity without loading the ONNX model."""
+        if self._dense_encode_failed or not self._dense_assets_ready:
+            return False
+        if not (
+            (self.data_dir / "vectors.npy").exists()
+            and (self.data_dir / "chunks_meta.json").exists()
+            and (self.data_dir / "index_manifest.json").exists()
+        ):
+            return False
+        try:
+            live_hash = hashlib.sha256(self.detail_md_path.read_bytes()).hexdigest()
+        except OSError:
+            return False
+        if live_hash != self._index_manifest.get("corpus_hash"):
+            return False
+        if self._encoder_injected:
+            return True
+        return self._has_model_cache()
+
+    def is_encoder_warm(self) -> bool:
+        """Returns True if an encoder instance is already initialized in memory."""
+        if self._encoder is not None:
+            return True
+        cache_key = (EMBEDDING_MODEL_NAME, str(self.models_dir.resolve()))
+        with _SHARED_ENCODER_LOCK:
+            return cache_key in _SHARED_ENCODERS
+
+    def _get_or_init_encoder(self) -> Any | None:
+        if self._encoder is not None:
+            return self._encoder
+        if not self.is_dense_available():
+            return None
+        cache_key = (EMBEDDING_MODEL_NAME, str(self.models_dir.resolve()))
+        with self._encoder_lock:
+            if self._encoder is not None:
+                return self._encoder
+            if not self.is_dense_available():
+                return None
+            with _SHARED_ENCODER_LOCK:
+                if cache_key in _SHARED_ENCODERS:
+                    self._encoder = _SHARED_ENCODERS[cache_key]
+                    return self._encoder
+                try:
+                    from fastembed import TextEmbedding
+
+                    enc = TextEmbedding(
+                        model_name=EMBEDDING_MODEL_NAME,
+                        cache_dir=str(self.models_dir),
+                        local_files_only=True,
+                    )
+                    _SHARED_ENCODERS[cache_key] = enc
+                    self._encoder = enc
+                except Exception as exc:
+                    self._dense_encode_failed = True
+                    logger.warning(
+                        "Failed to initialize local fastembed encoder (%s); degrading to sparse-only.",
+                        type(exc).__name__,
+                    )
+                    return None
+        return self._encoder
+
+    def _encode_query(self, query: str) -> np.ndarray | None:
+        encoder = self._get_or_init_encoder()
+        if encoder is None:
+            return None
+        prefixed_query = f"{BGE_QUERY_PREFIX}{query}"
+        try:
+            with self._encode_lock:
+                raw_vecs = list(encoder.embed([prefixed_query]))
+            if not raw_vecs:
+                raise ValueError("Encoder returned empty output")
+            vec = np.asarray(raw_vecs[0], dtype=np.float32)
+            if vec.shape != (EMBEDDING_DIM,) or not np.all(np.isfinite(vec)):
+                raise ValueError(f"Unexpected query embedding shape/values: {vec.shape}")
+            norm = float(np.linalg.norm(vec))
+            if norm <= 0.0:
+                raise ValueError("Zero-norm query embedding")
+            return vec / norm
+        except Exception as exc:
+            self._dense_encode_failed = True
+            logger.warning(
+                "Dense query encoding failed (%s); degrading to sparse-only.",
+                type(exc).__name__,
+            )
+            return None
 
     @staticmethod
     def _normalize_stage_label(text: str) -> str:
@@ -579,6 +862,135 @@ class PortfolioKnowledgeEngine:
                 matched.append(p)
 
         return matched if matched else projects
+
+    def _search_tfidf_candidates(self, query: str, limit: int = RRF_TOP_N) -> tuple[list[tuple[int, float]], float]:
+        """Scores chunks using TF-IDF cosine similarity (not BM25) and returns top-N with score > 0."""
+        q_vec = self._to_tfidf(extract_features(query))
+        all_scored = [
+            (idx, self._cosine(q_vec, d_vec), self.chunk_records[idx]["chunk_id"])
+            for idx, d_vec in enumerate(self.doc_vectors)
+        ]
+        top_score = max((s for _, s, _ in all_scored), default=0.0)
+        positive = [(idx, s, cid) for idx, s, cid in all_scored if s > 0.0]
+        positive.sort(key=lambda item: (-item[1], item[2]))
+        return [(idx, s) for idx, s, _ in positive[:limit]], top_score
+
+    def _search_dense_candidates(
+        self,
+        query: str,
+        limit: int = RRF_TOP_N,
+        allow_cold_load: bool = True,
+    ) -> tuple[list[tuple[int, float]], float | None]:
+        """Scores chunks by NumPy cosine similarity against L2-normalized dense embeddings."""
+        if not self.is_dense_available() or self._vectors is None:
+            return [], None
+        if not allow_cold_load and not self.is_encoder_warm():
+            return [], None
+        q_vec = self._encode_query(query)
+        if q_vec is None:
+            return [], None
+        scores = self._vectors @ q_vec
+        if scores.size == 0:
+            return [], None
+        top_score = float(np.max(scores))
+        scored = [
+            (idx, float(scores[idx]), self.chunk_records[idx]["chunk_id"])
+            for idx in range(len(scores))
+        ]
+        scored.sort(key=lambda item: (-item[1], item[2]))
+        return [(idx, s) for idx, s, _ in scored[:limit]], top_score
+
+    def hybrid_search_with_meta(
+        self,
+        query: str,
+        k: int = 4,
+        allow_cold_load: bool = True,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """Runs TF-IDF + Dense retrieval, fuses via RRF (k=60), and returns structured hits + raw metrics."""
+        sparse_hits, sparse_top_score = self._search_tfidf_candidates(query, limit=RRF_TOP_N)
+        dense_hits, dense_top_score = self._search_dense_candidates(
+            query,
+            limit=RRF_TOP_N,
+            allow_cold_load=allow_cold_load,
+        )
+        dense_available = dense_top_score is not None and self.is_dense_available()
+
+        sparse_ranks: dict[int, tuple[int, float]] = {
+            idx: (rank, score) for rank, (idx, score) in enumerate(sparse_hits, start=1)
+        }
+        dense_ranks: dict[int, tuple[int, float]] = {
+            idx: (rank, score) for rank, (idx, score) in enumerate(dense_hits, start=1)
+        }
+
+        candidate_indices = set(sparse_ranks.keys()) | set(dense_ranks.keys())
+        fused: list[dict[str, Any]] = []
+        for idx in candidate_indices:
+            rec = self.chunk_records[idx]
+            sp_entry = sparse_ranks.get(idx)
+            dn_entry = dense_ranks.get(idx)
+            sp_rank, sp_score = sp_entry if sp_entry is not None else (None, None)
+            dn_rank, dn_score = dn_entry if dn_entry is not None else (None, None)
+            rrf_score = (1.0 / (RRF_K + sp_rank) if sp_rank is not None else 0.0) + (
+                1.0 / (RRF_K + dn_rank) if dn_rank is not None else 0.0
+            )
+            fused.append(
+                {
+                    "chunk_id": rec["chunk_id"],
+                    "domain": rec["domain"],
+                    "topic": rec["topic"],
+                    "text": rec["text"],
+                    "sparse_score": sp_score,
+                    "dense_score": dn_score,
+                    "rrf_score": rrf_score,
+                    "sparse_rank": sp_rank,
+                    "dense_rank": dn_rank,
+                }
+            )
+
+        fused.sort(
+            key=lambda h: (
+                -h["rrf_score"],
+                -(h["dense_score"] if h["dense_score"] is not None else -1.0),
+                -(h["sparse_score"] if h["sparse_score"] is not None else 0.0),
+                h["chunk_id"],
+            )
+        )
+
+        if ENABLE_RERANKER:
+            top_hits = self.reranker.rerank(query, fused, top_k=k)
+        else:
+            top_hits = fused[:k]
+
+        stats = {
+            "sparse_top_score": round(float(sparse_top_score), 6),
+            "dense_top_score": round(float(dense_top_score), 6) if dense_top_score is not None else None,
+            "rrf_top_score": round(float(top_hits[0]["rrf_score"]), 6) if top_hits else 0.0,
+            "dense_available": dense_available,
+            "retrieved_chunk_ids": [h["chunk_id"] for h in top_hits],
+        }
+        return top_hits, stats
+
+    def search_hybrid(self, query: str, k: int = 4) -> list[dict[str, Any]]:
+        """Structured hybrid search returning per-hit TF-IDF, dense, and RRF scores/ranks."""
+        hits, _ = self.hybrid_search_with_meta(query, k=k)
+        return hits
+
+    def should_abstain_unstructured(
+        self,
+        *,
+        has_structured_match: bool,
+        sparse_top_score: float,
+        dense_available: bool,
+        dense_top_score: float | None,
+    ) -> bool:
+        """Interim abstention gate: abstains only when structured, TF-IDF, and dense signals are all below threshold."""
+        if has_structured_match:
+            return False
+        if sparse_top_score >= self.MIN_SIMILARITY:
+            return False
+        if dense_available and dense_top_score is not None and dense_top_score >= DENSE_ABSTAIN_THRESHOLD:
+            return False
+        return True
 
     def search_markdown(
         self,

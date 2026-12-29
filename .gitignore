@@ -8,6 +8,7 @@ venv/
 __pycache__/
 *.pyc
 .pytest_cache/
+models/
 audit_report*.md
 test_*.html
 index_snippet.html
