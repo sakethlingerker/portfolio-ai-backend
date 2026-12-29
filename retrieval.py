@@ -26,11 +26,12 @@ EMBEDDING_DIM = 384
 # apply this prefix exactly once on queries and never on indexed passages.
 BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
+# Dev-calibrated on Step 3B frozen dataset (dev split, 36 items;
+# dataset sha256: c78657fa6f4316e50225957cb3d3edc7773d0d37eea08f7a33a7fbf8d33ccacc) under Policy C
+# (exact-only bypass + privacy/attribute/clarify guards) with selection rule:
+# min dev FA -> min dev FN -> min other -> simpler policy -> closest to 0.12/0.65.
+# SPARSE_MIN_SIMILARITY=0.12 and DENSE_ABSTAIN_THRESHOLD=0.65 achieve 36/36 (FA=0, FN=0, Other=0).
 SPARSE_MIN_SIMILARITY = 0.12
-# Provisional threshold calibrated on 10 in-scope vs 10 out-of-scope local bge-small-en-v1.5 probes
-# using the joint gate (no structured match AND sparse < 0.12 AND dense < threshold):
-# 0.65 minimizes out-of-scope false accepts (4 vs 5 at 0.58-0.62) with 0 in-scope false abstentions.
-# Lower dense thresholds are recall-preserving; 0.65 remains provisional pending Step 3 dev-split calibration.
 DENSE_ABSTAIN_THRESHOLD = 0.65
 RRF_K = 60
 RRF_TOP_N = 20
@@ -1291,3 +1292,197 @@ class PortfolioKnowledgeEngine:
                     all_pids.append(pid)
 
         return "\n\n".join(blocks), all_pids
+
+    _INTENT_SECTIONS = {
+        "ALL_PROJECTS": ("projects", "facts:projects"),
+        "PROJECT_DISCOVERY": ("projects", "facts:projects"),
+        "PROJECT_DETAIL": ("projects", "facts:projects"),
+        "CERTIFICATIONS": ("certifications", "facts:certifications"),
+        "RESUME": ("contact", "facts:contact/resume"),
+        "CONTACT": ("contact", "facts:contact"),
+        "EDUCATION": ("education", "facts:education"),
+        "CAREER_AND_EXPERIENCE": ("career_status", "facts:career_status"),
+        "SKILLS": ("skills", "facts:skills"),
+        "LEADERSHIP": ("leadership", "facts:leadership"),
+        "GENERAL_PROFILE": ("profile", "facts:profile"),
+    }
+
+    def _classify_structured_match_kind(
+        self,
+        ordered_intents: list[str],
+        query: str,
+        matched_pids: list[int],
+        *,
+        is_deterministic: bool = False,
+    ) -> tuple[str, list[str]]:
+        """Classifies structured matches as exact_registry vs entity_mention without mutating gate behavior."""
+        if is_deterministic:
+            return "exact_registry", ["deterministic_registry"]
+
+        q_low = (query or "").lower()
+        raw_words = set(normalize_tokens(query, expand_synonyms=False))
+        norm_words = set(normalize_tokens(query, expand_synonyms=True))
+        all_words = raw_words | norm_words
+
+        # Unavailable/operational/admin attributes are entity mentions rather than resolved fields
+        unlisted_cues = (
+            bool(all_words & {
+                "ctc", "package", "salary", "stipend", "compensation", "billing", "invoice",
+                "semester", "semesters", "elective", "electives", "transcript", "transcripts",
+                "syllabus", "backlog", "backlogs", "board", "manager", "salary",
+            })
+            or bool(re.search(r"\b(?:course\s*codes?|joining\s*date|join\s*date|offer\s*letter|offer\s*date|notice\s*period|aws\s*bill(?:ing)?|monthly\s*(?:cost|spend|bill))\b", q_low))
+        )
+        if unlisted_cues:
+            return "entity_mention", []
+
+        direct_only_intents = {"ALL_PROJECTS", "CONTACT", "RESUME", "LEADERSHIP"}
+        if set(ordered_intents).issubset(direct_only_intents):
+            return "exact_registry", [s.lower() for s in ordered_intents]
+
+        matched_fields: list[str] = []
+        needs_rag_or_llm = False
+
+        for cur in ordered_intents:
+            if cur in direct_only_intents:
+                matched_fields.append(cur.lower())
+            elif cur == "EDUCATION":
+                doc_cues = {"cgpa", "gpa", "grade", "grades", "percentage", "marks", "10th", "12th", "intermediate", "secondary", "college", "university", "jntuh", "school", "degree", "btech", "batch", "duration"}
+                if all_words & doc_cues:
+                    matched_fields.extend(["degree", "institution", "grade"])
+                else:
+                    needs_rag_or_llm = True
+            elif cur == "CERTIFICATIONS":
+                cred_id_cues = bool(re.search(r"\b(?:credential|certificate|enrolment|enrollment|registration)\s*(?:id|no|number|code)\b", q_low))
+                doc_cues = {"date", "when", "issued", "expires", "validity", "score", "scores", "overall", "numerical", "verbal", "reasoning", "percentage", "issuer", "signed", "verified", "qr", "completion", "simulation", "simulations", "aptis", "british", "council", "aws", "deloitte", "tata", "ihub", "nqt", "list", "all", "which"}
+                if not cred_id_cues and (all_words & doc_cues):
+                    matched_fields.extend(["name", "issuer", "date", "details"])
+                else:
+                    needs_rag_or_llm = True
+            elif cur == "CAREER_AND_EXPERIENCE":
+                deep_research_cues = {
+                    "rvad", "whisperx", "frame", "frames", "max_gap", "gap", "subtitle", "subtitles",
+                    "srt", "pause", "pauses", "cadence", "acoustic", "baseline", "precision",
+                    "recall", "f1", "negatives", "reduction", "lead", "differ", "contrast",
+                }
+                if (raw_words & deep_research_cues) or bool(re.search(r"\b(?:why|how)\b", q_low)):
+                    needs_rag_or_llm = True
+                elif all_words & {"offer", "status", "available", "availability", "tcs", "digital", "supervisor", "duration", "months", "paper", "papers", "publication", "publications", "publish", "published", "forage", "simulation", "simulations", "internship", "intern"}:
+                    matched_fields.extend(["career_status", "experience_and_training"])
+                else:
+                    needs_rag_or_llm = True
+            elif cur in {"PROJECT_DETAIL", "PROJECT_DISCOVERY"}:
+                deep_proj_cues = {
+                    "why", "how", "chunk", "chunks", "chunking", "size", "sizes", "hashing", "hash",
+                    "encoding", "encode", "leakage", "leak", "smoteenn", "fallback", "cost_links",
+                    "materialdepot", "furniture", "prices", "endpoint", "endpoints", "predict",
+                    "inputs", "input", "validate", "validation", "promote", "promotion",
+                    "stage", "stages", "architecture", "tradeoff", "system", "prompt", "caching",
+                    "cache", "tfidf", "vectorizer", "classifier", "regressor", "auth", "authentication",
+                }
+                if raw_words & deep_proj_cues:
+                    needs_rag_or_llm = True
+                elif matched_pids and (all_words & {"metric", "metrics", "accuracy", "macro", "squared", "mae", "rmse", "stack", "tech", "github", "live", "demo", "url", "summary", "overview", "category", "compare", "vs", "versus", "role", "duration"}):
+                    matched_fields.extend(["summary", "tech_stack", "reported_metrics"])
+                else:
+                    needs_rag_or_llm = True
+            elif cur == "SKILLS":
+                if all_words & {"skill", "skills", "stack", "daily", "fluency", "core", "working", "foundational", "introductory", "basic"}:
+                    matched_fields.extend(["core_daily_strengths", "working_knowledge", "foundational_or_basic"])
+                else:
+                    needs_rag_or_llm = True
+            elif cur == "GENERAL_PROFILE":
+                if all_words & {"location", "based", "city", "timezone", "target", "role", "roles", "headline", "summary", "who", "about", "background", "profile", "overview"}:
+                    matched_fields.extend(["location", "target_roles", "summary"])
+                else:
+                    needs_rag_or_llm = True
+            else:
+                needs_rag_or_llm = True
+
+        dedup_fields = list(dict.fromkeys(matched_fields))
+        if needs_rag_or_llm or not dedup_fields:
+            return "entity_mention", dedup_fields
+        return "exact_registry", dedup_fields
+
+    def lookup_structured_detailed(
+        self,
+        intent: str,
+        query: str,
+        forced_project_ids: list[int] | None = None,
+        secondary_intents: list[str] | None = None,
+        cert_ids: list[int] | None = None,
+        is_deterministic: bool = False,
+    ) -> dict[str, Any]:
+        """Detailed structured lookup returning match kind, entity/section metadata, and fact refs."""
+        text, all_pids = self.lookup_structured(
+            intent,
+            query,
+            forced_project_ids=forced_project_ids,
+            secondary_intents=secondary_intents,
+            cert_ids=cert_ids,
+        )
+        if not text:
+            return {
+                "text": "",
+                "project_ids": [],
+                "matched": False,
+                "kind": "none",
+                "entities": [],
+                "sections": [],
+                "fact_refs": [],
+                "matched_fields": [],
+            }
+
+        ordered_intents = [intent]
+        if secondary_intents:
+            for sec in secondary_intents:
+                if sec not in ordered_intents:
+                    ordered_intents.append(sec)
+
+        projects_by_id = {p["id"]: p for p in self.facts.get("projects", [])}
+        entities = [projects_by_id[pid]["name"] for pid in all_pids if pid in projects_by_id]
+        sections: list[str] = []
+        fact_refs: list[str] = []
+
+        for cur in ordered_intents:
+            sec, fref = self._INTENT_SECTIONS.get(cur, (None, None))
+            if sec and sec not in sections:
+                sections.append(sec)
+            if cur == "PROJECT_DETAIL" and all_pids:
+                for pid in all_pids:
+                    ref = f"facts:projects/{pid}"
+                    if ref not in fact_refs:
+                        fact_refs.append(ref)
+            elif fref and fref not in fact_refs:
+                fact_refs.append(fref)
+
+        q_low = (query or "").lower()
+        for ent_kw, ent_label in (
+            ("iiit", "IIIT Hyderabad Speech Lab (LTRC)"),
+            ("ihub", "iHub-Data, IIIT Hyderabad"),
+            ("tcs digital", "Tata Consultancy Services (TCS Digital)"),
+            ("tcs ion", "TCS iON"),
+            ("deloitte", "Deloitte (Forage)"),
+            ("tata", "Tata Group (Forage)"),
+            ("aws", "Amazon Web Services (AWS)"),
+            ("jntuh", "JNTUH University College of Engineering, Manthani"),
+        ):
+            if ent_kw in q_low and ent_label not in entities:
+                entities.append(ent_label)
+
+        kind, matched_fields = self._classify_structured_match_kind(
+            ordered_intents,
+            query,
+            all_pids,
+            is_deterministic=is_deterministic,
+        )
+        return {
+            "text": text,
+            "project_ids": all_pids,
+            "matched": True,
+            "kind": kind,
+            "entities": entities,
+            "sections": sections,
+            "fact_refs": fact_refs,
+            "matched_fields": matched_fields,
+        }

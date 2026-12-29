@@ -1171,7 +1171,8 @@ def test_phone_privacy_fast_path_and_multi_intent_no_keyerror(client, service):
 
     reply, intent, meta = service.answer_with_meta("phone-fast", "what is his phone number")
     assert intent == "CONTACT"
-    assert meta["execution_path"] == "fast_path"
+    assert meta["execution_path"] == "privacy_refusal"
+    assert meta["citations"] == []
     assert email in reply
     assert linkedin in reply
     assert not PHONE_PATTERN.search(reply)
@@ -1186,7 +1187,7 @@ def test_phone_privacy_fast_path_and_multi_intent_no_keyerror(client, service):
         "what does on-call mean",
     ):
         neg_reply, _, neg_meta = service.answer_with_meta(f"neg-{abs(hash(neg_q))}", neg_q)
-        assert neg_meta["execution_path"] != "fast_path"
+        assert neg_meta["execution_path"] not in {"fast_path", "privacy_refusal"}
         assert "phone number is not shared" not in neg_reply.lower()
 
     # 3. Compound query reaches multi-intent deterministic path with availability + contact info
