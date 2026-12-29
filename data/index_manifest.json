@@ -2,7 +2,7 @@
   "model_name": "BAAI/bge-small-en-v1.5",
   "dimension": 384,
   "chunk_count": 45,
-  "corpus_hash": "2433d589159926c7b026d1483ffaa93ca2bff68432e3a2eb09add06ac8129768",
+  "corpus_hash": "905e59437651c09b23bb9c9f370e1aad889bc44b47d7e71a3fa9226844426179",
   "embedding_text_rule": "Domain > Topic breadcrumb + chunk body (no query prefix on documents)",
   "model_provenance": {
     "fastembed_version": "0.10.0",

@@ -40,8 +40,10 @@ from retrieval import (  # noqa: E402
     EMBEDDING_DIM,
     EMBEDDING_MODEL_NAME,
     PortfolioKnowledgeEngine,
+    normalized_lf_sha256,
     split_markdown_chunks,
 )
+from scripts.build_index import check_index  # noqa: E402
 
 REQUIRED_KEYS = {
     "id",
@@ -412,7 +414,7 @@ def test_run_evaluation_is_deterministic_with_cached_queries(tmp_path):
     ]
     dataset_path = tmp_path / "dataset.jsonl"
     dataset_path.write_text("\n".join(json.dumps(it) for it in items) + "\n", encoding="utf-8")
-    ds_hash = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
+    ds_hash = normalized_lf_sha256(dataset_path.read_bytes())
 
     cache_npy = tmp_path / "query_embeddings.npy"
     cache_meta = tmp_path / "query_embeddings_meta.json"
@@ -644,3 +646,69 @@ def test_dev_calibration_determinism_and_evaluator_check_no_writes(service):
 
 def _item_query_text_helper(item: dict) -> str:
     return str(item["retrieval_query"] or item["turns"][-1]["content"])
+
+
+def test_project_discovery_exact_registry_without_models_and_negative_controls(service, tmp_path):
+    # Force sparse-only mode (no models/ cache) to mirror fresh CI checkout
+    kb_no_models = PortfolioKnowledgeEngine(models_dir=tmp_path / "missing_models")
+    assert kb_no_models.is_dense_available() is False
+    service.kb = kb_no_models
+
+    for q in ("which projects use flask", "ml proejcts"):
+        ans, intent, meta = service.answer_with_meta(f"pd-{abs(hash(q))}", q)
+        assert intent == "PROJECT_DISCOVERY"
+        assert meta["structured_match_kind"] == "exact_registry"
+        assert meta["dense_available"] is False
+        assert "not" not in ans.lower()[:30]
+
+    # Negative controls: unmatched/vague project queries must NOT become exact_registry
+    vague = service.kb.lookup_structured_detailed("PROJECT_DISCOVERY", "Which project uses GraphQL?")
+    assert vague["kind"] != "exact_registry"
+
+    # Known entity deep technical / unlisted attributes remain entity_mention
+    ent = service.kb.lookup_structured_detailed(
+        "PROJECT_DETAIL",
+        "What parent and child chunk sizes does Enterprise-Ready RAG Agent use?",
+        forced_project_ids=[1],
+    )
+    assert ent["kind"] == "entity_mention"
+
+    # Unrelated and vague queries still abstain or clarify with no models/ cache
+    _, oos_intent, oos_meta = service.answer_with_meta("pd-oos", "How do I bake sourdough bread at home?")
+    assert oos_intent == "LOW_RELEVANCE_ABSTAIN"
+    assert oos_meta["execution_path"] == "abstain"
+
+    _, clr_intent, clr_meta = service.answer_with_meta("pd-clr", "tell me more")
+    assert clr_intent == "CLARIFY"
+    assert clr_meta["execution_path"] == "clarify"
+
+
+def test_line_ending_portability_and_no_models_offline_checks(tmp_path):
+    # 1. CRLF and LF versions produce identical normalized hashes and chunk hashes
+    lf_bytes = b"# Domain\n\n## Topic\nLine one.\nLine two.\n"
+    crlf_bytes = lf_bytes.replace(b"\n", b"\r\n")
+    cr_bytes = lf_bytes.replace(b"\n", b"\r")
+    assert normalized_lf_sha256(lf_bytes) == normalized_lf_sha256(crlf_bytes) == normalized_lf_sha256(cr_bytes)
+
+    _, lf_recs = split_markdown_chunks(lf_bytes.decode("utf-8"))
+    _, crlf_recs = split_markdown_chunks(crlf_bytes.decode("utf-8"))
+    assert lf_recs[0]["content_hash"] == crlf_recs[0]["content_hash"]
+    assert lf_recs[0]["embedded_text"] == crlf_recs[0]["embedded_text"]
+
+    # 2. Both LF and CRLF copies of detailed_knowledge.md pass check_index without models/
+    lf_md = tmp_path / "lf.md"
+    crlf_md = tmp_path / "crlf.md"
+    raw_md = (ROOT_DIR / "knowledge" / "detailed_knowledge.md").read_bytes().replace(b"\r\n", b"\n")
+    lf_md.write_bytes(raw_md)
+    crlf_md.write_bytes(raw_md.replace(b"\n", b"\r\n"))
+
+    assert check_index(knowledge_path=lf_md, models_dir=tmp_path / "no_models", require_model_cache=False) == []
+    assert check_index(knowledge_path=crlf_md, models_dir=tmp_path / "no_models", require_model_cache=False) == []
+
+    # 3. Evaluator --offline --check succeeds without models/ and leaves saved files untouched
+    before_json = DEFAULT_FINAL_JSON.read_bytes()
+    before_md = DEFAULT_FINAL_MD.read_bytes()
+    ok, errs, _ = check_final_artifacts(models_dir=tmp_path / "no_models", offline=True)
+    assert ok is True, errs
+    assert DEFAULT_FINAL_JSON.read_bytes() == before_json
+    assert DEFAULT_FINAL_MD.read_bytes() == before_md

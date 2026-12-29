@@ -38,6 +38,7 @@ from retrieval import (  # noqa: E402
     RRF_TOP_N,
     SPARSE_MIN_SIMILARITY,
     normalize_text,
+    normalized_lf_sha256,
 )
 
 EVAL_DIR = ROOT_DIR / "evaluation"
@@ -62,7 +63,7 @@ POLICY_LABELS = {
 
 
 def _sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return normalized_lf_sha256(path.read_bytes())
 
 
 def load_dataset(dataset_path: Path = DEFAULT_DATASET_PATH) -> list[dict[str, Any]]:
@@ -1092,13 +1093,12 @@ def run_evaluation(
 
     if output_json is not None:
         output_json.parent.mkdir(parents=True, exist_ok=True)
-        output_json.write_text(
-            json.dumps(report, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
+        output_json.write_bytes(
+            (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         )
     if output_md is not None:
         output_md.parent.mkdir(parents=True, exist_ok=True)
-        output_md.write_text(render_markdown_report(report), encoding="utf-8")
+        output_md.write_bytes(render_markdown_report(report).encode("utf-8"))
     return report
 
 
@@ -1133,14 +1133,14 @@ def check_final_artifacts(
     if not final_json_path.exists():
         errors.append(f"Missing final results JSON: {final_json_path}")
     else:
-        actual_json = final_json_path.read_text(encoding="utf-8")
+        actual_json = final_json_path.read_text(encoding="utf-8").replace("\r\n", "\n")
         if actual_json != expected_json:
             errors.append(f"Mismatch in {final_json_path} against computed deterministic report.")
 
     if not final_md_path.exists():
         errors.append(f"Missing final results Markdown: {final_md_path}")
     else:
-        actual_md = final_md_path.read_text(encoding="utf-8")
+        actual_md = final_md_path.read_text(encoding="utf-8").replace("\r\n", "\n")
         if actual_md != expected_md:
             errors.append(f"Mismatch in {final_md_path} against computed deterministic Markdown.")
 
@@ -1177,8 +1177,8 @@ def main() -> int:
             out_j = args.output_json or DEFAULT_FINAL_JSON
             out_m = args.output_md or DEFAULT_FINAL_MD
             out_j.parent.mkdir(parents=True, exist_ok=True)
-            out_j.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            out_m.write_text(render_final_markdown(report), encoding="utf-8")
+            out_j.write_bytes((json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+            out_m.write_bytes(render_final_markdown(report).encode("utf-8"))
             if args.write_baseline:
                 run_evaluation(
                     output_json=DEFAULT_OUTPUT_JSON,

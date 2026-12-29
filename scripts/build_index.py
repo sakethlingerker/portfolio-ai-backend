@@ -25,6 +25,8 @@ from retrieval import (  # noqa: E402
     EMBEDDING_DIM,
     EMBEDDING_MODEL_NAME,
     MODELS_DIR,
+    normalized_lf_bytes,
+    normalized_lf_sha256,
     split_markdown_chunks,
 )
 
@@ -79,7 +81,7 @@ def build_index(
     """Builds vectors.npy, chunks_meta.json, and index_manifest.json from detailed_knowledge.md."""
     from fastembed import TextEmbedding
 
-    md_bytes = knowledge_path.read_bytes()
+    md_bytes = normalized_lf_bytes(knowledge_path.read_bytes())
     corpus_hash = hashlib.sha256(md_bytes).hexdigest()
     md_text = md_bytes.decode("utf-8")
 
@@ -134,13 +136,11 @@ def build_index(
     }
 
     np.save(data_dir / "vectors.npy", vectors, allow_pickle=False)
-    (data_dir / "chunks_meta.json").write_text(
-        json.dumps(chunks_meta, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
+    (data_dir / "chunks_meta.json").write_bytes(
+        (json.dumps(chunks_meta, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     )
-    (data_dir / "index_manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
+    (data_dir / "index_manifest.json").write_bytes(
+        (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     )
     return manifest
 
@@ -166,7 +166,7 @@ def check_index(
     if errors:
         return errors
 
-    md_bytes = knowledge_path.read_bytes()
+    md_bytes = normalized_lf_bytes(knowledge_path.read_bytes())
     corpus_hash = hashlib.sha256(md_bytes).hexdigest()
     _, records = split_markdown_chunks(
         md_bytes.decode("utf-8"),

@@ -1,7 +1,7 @@
 # Final Step 3B Evaluation Report (Calibrated Gate + Frozen Test + Pipeline Plumbing)
 
 - **Dataset SHA-256:** `c78657fa6f4316e50225957cb3d3edc7773d0d37eea08f7a33a7fbf8d33ccacc`
-- **Corpus SHA-256:** `2433d589159926c7b026d1483ffaa93ca2bff68432e3a2eb09add06ac8129768`
+- **Corpus SHA-256:** `905e59437651c09b23bb9c9f370e1aad889bc44b47d7e71a3fa9226844426179`
 - **Embedding Model:** `BAAI/bge-small-en-v1.5` (`dim=384`)
 - **Selected Policy:** `C` — Policy C (exact_registry bypass + privacy/unlisted-attribute/clarify guards)
 - **Selected Thresholds:** `SPARSE_MIN_SIMILARITY=0.12`, `DENSE_ABSTAIN_THRESHOLD=0.65`, `RRF_K=60`

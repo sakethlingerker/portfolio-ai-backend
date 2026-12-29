@@ -59,11 +59,22 @@ def _slugify(text: str) -> str:
     return slug or "general"
 
 
+def normalized_lf_bytes(raw_bytes: bytes) -> bytes:
+    """Normalizes CRLF and standalone CR line endings to LF for cross-platform hashing."""
+    return raw_bytes.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
+def normalized_lf_sha256(raw_bytes: bytes) -> str:
+    """Computes SHA-256 over LF-normalized bytes."""
+    return hashlib.sha256(normalized_lf_bytes(raw_bytes)).hexdigest()
+
+
 def split_markdown_chunks(
     md_text: str,
     source: str = "knowledge/detailed_knowledge.md",
 ) -> tuple[list[Any], list[dict[str, Any]]]:
     """Single source of truth for heading-aware chunking, IDs, and embedded text."""
+    md_text = md_text.replace("\r\n", "\n").replace("\r", "\n")
     md_splitter = MarkdownHeaderTextSplitter(
         headers_to_split_on=[("#", "Domain"), ("##", "Topic")]
     )
@@ -338,7 +349,7 @@ class PortfolioKnowledgeEngine:
         with open(self.facts_path, "r", encoding="utf-8") as f:
             self.facts = json.load(f)
 
-        md_bytes = self.detail_md_path.read_bytes()
+        md_bytes = normalized_lf_bytes(self.detail_md_path.read_bytes())
         self.corpus_hash = hashlib.sha256(md_bytes).hexdigest()
         md_text = md_bytes.decode("utf-8")
 
@@ -466,7 +477,7 @@ class PortfolioKnowledgeEngine:
         ):
             return False
         try:
-            live_hash = hashlib.sha256(self.detail_md_path.read_bytes()).hexdigest()
+            live_hash = normalized_lf_sha256(self.detail_md_path.read_bytes())
         except OSError:
             return False
         if live_hash != self._index_manifest.get("corpus_hash"):
@@ -817,22 +828,25 @@ class PortfolioKnowledgeEngine:
 
         return None
 
-    def discover_projects(self, query: str) -> list[dict]:
-        """Filters the canonical 10-project registry by technology, domain, or capability."""
+    def discover_projects_with_meta(self, query: str) -> tuple[list[dict], bool]:
+        """Filters the canonical 10-project registry and reports whether an explicit non-fallback match occurred."""
         tokens = set(normalize_tokens(query, expand_synonyms=False))
         projects = self.facts["projects"]
 
         if tokens & {"live", "demo", "demos", "deployed", "open", "url", "urls", "hosted"}:
-            return [p for p in projects if p.get("live_url")]
+            res = [p for p in projects if p.get("live_url")]
+            return res, bool(res)
 
         if tokens & {"strongest", "best", "top", "featured", "key", "flagship"}:
-            return [p for p in projects if p.get("featured")]
+            res = [p for p in projects if p.get("featured")]
+            return res, bool(res)
 
         if "api" in tokens or "apis" in tokens or "rest" in tokens:
-            return [
+            res = [
                 p for p in projects
                 if p.get("api_role") in {"provider", "consumer", "both"}
             ]
+            return res, bool(res)
 
         if "ml" in tokens or "ai" in tokens or "nlp" in tokens or "dl" in tokens or "genai" in tokens:
             ml_matches = []
@@ -847,7 +861,7 @@ class PortfolioKnowledgeEngine:
                     )
                 ):
                     ml_matches.append(p)
-            return ml_matches
+            return (ml_matches, True) if ml_matches else (projects, False)
 
         matched = []
         ignore_terms = STOP_WORDS | {
@@ -862,7 +876,14 @@ class PortfolioKnowledgeEngine:
             if any(term in blob_tokens or re.search(rf"\b{re.escape(term)}\b", blob) for term in search_terms):
                 matched.append(p)
 
-        return matched if matched else projects
+        if matched:
+            return matched, True
+        return projects, False
+
+    def discover_projects(self, query: str) -> list[dict]:
+        """Filters the canonical 10-project registry by technology, domain, or capability."""
+        matched, _ = self.discover_projects_with_meta(query)
+        return matched
 
     def _search_tfidf_candidates(self, query: str, limit: int = RRF_TOP_N) -> tuple[list[tuple[int, float]], float]:
         """Scores chunks using TF-IDF cosine similarity (not BM25) and returns top-N with score > 0."""
@@ -1382,6 +1403,12 @@ class PortfolioKnowledgeEngine:
                 }
                 if raw_words & deep_proj_cues:
                     needs_rag_or_llm = True
+                elif cur == "PROJECT_DISCOVERY":
+                    discovered, explicitly_matched = self.discover_projects_with_meta(query)
+                    if explicitly_matched and discovered:
+                        matched_fields.extend(["projects.name", "projects.category", "projects.tech_stack"])
+                    else:
+                        needs_rag_or_llm = True
                 elif matched_pids and (all_words & {"metric", "metrics", "accuracy", "macro", "squared", "mae", "rmse", "stack", "tech", "github", "live", "demo", "url", "summary", "overview", "category", "compare", "vs", "versus", "role", "duration"}):
                     matched_fields.extend(["summary", "tech_stack", "reported_metrics"])
                 else:
