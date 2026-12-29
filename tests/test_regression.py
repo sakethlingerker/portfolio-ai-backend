@@ -34,6 +34,38 @@ from retrieval import normalize_text  # noqa: E402
 PHONE_PATTERN = re.compile(
     r"(?:\+\d{1,3}[\s-]?)?(?!\d{4}-\d{2}-\d{2})(?<!\d)\d(?:[\s-]?\d){8,13}(?!\d)"
 )
+LONG_DIGIT_SEQUENCE_PATTERN = re.compile(r"(?<!\d)\d{8,}(?!\d)")
+OPAQUE_CREDENTIAL_TOKEN_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9_/-])(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{15,}(?![A-Za-z0-9_/-])"
+)
+SECRET_ASSIGNMENT_PATTERN = re.compile(
+    r"\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|secret[_-]?key|client[_-]?secret)\b"
+    r"\s*[:=]\s*['\"]?[A-Za-z0-9_\-]{12,}['\"]?",
+    re.IGNORECASE,
+)
+PROVIDER_TOKEN_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9_])[a-z]{2,5}_(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_])"
+)
+NON_NULL_CREDENTIAL_JSON_PATTERN = re.compile(
+    r'"credential_id"\s*:\s*(?!null\b)(?:"[^"]*"|\d+|true|false)',
+    re.IGNORECASE,
+)
+RESTRICTED_CREDENTIAL_KV_PATTERN = re.compile(
+    r"\b(?:registration|enrolment|enrollment|credential|verification)\s*(?:id|no|number|code)\b"
+    r"\s*[:=]\s*(?!null\b|none\b|redacted\b)[A-Za-z0-9_-]{6,}",
+    re.IGNORECASE,
+)
+
+
+def _assert_no_sensitive_tokens(text: str) -> None:
+    url_stripped = re.sub(r"https?://\S+", "", text)
+    assert not PHONE_PATTERN.search(text)
+    assert not LONG_DIGIT_SEQUENCE_PATTERN.search(url_stripped)
+    assert not OPAQUE_CREDENTIAL_TOKEN_PATTERN.search(url_stripped)
+    assert not SECRET_ASSIGNMENT_PATTERN.search(text)
+    assert not PROVIDER_TOKEN_PATTERN.search(text)
+    assert not NON_NULL_CREDENTIAL_JSON_PATTERN.search(text)
+    assert not RESTRICTED_CREDENTIAL_KV_PATTERN.search(url_stripped)
 
 
 class MockLLM:
@@ -486,16 +518,12 @@ def test_knowledge_data_integrity_and_redaction(service):
         assert "sakethlinger/" not in content.lower()
 
     # Deterministic certification output redacts raw IDs/registration/enrolment strings
+    assert all(cert.get("credential_id") is None for cert in facts["certifications"])
+    for restricted_key in ("registration_id", "enrolment_id", "enrollment_id", "verification_code", "user_id"):
+        assert all(restricted_key not in cert for cert in facts["certifications"])
+        assert restricted_key not in facts["contact"]
     certs_out, _ = service.answer("cert-redact", "list all his certifications")
-    for raw_id in (
-        "REDACTED",
-        "REDACTED",
-        "REDACTED",
-        "REDACTED",
-        "REDACTED",
-        "REDACTED",
-    ):
-        assert raw_id not in certs_out
+    _assert_no_sensitive_tokens(certs_out)
     assert "91.51%" in certs_out
     assert "89.00%" in certs_out
     assert "British Council" in certs_out
@@ -593,29 +621,38 @@ def test_concurrent_same_and_different_sessions_no_corruption(service):
 
 
 def test_restricted_credential_ids_and_phone_privacy(service):
-    restricted_ids = (
-        "REDACTED",
-        "REDACTED",
-        "REDACTED",
-        "REDACTED",
-        "REDACTED",
-        "REDACTED",
-    )
-    # 1. LLM retrieved context for certifications must never include raw IDs
+    # 0. Verify helper rejects synthetic sensitive-looking fixtures constructed at runtime
+    for fake_sample in (
+        "Call +91 " + "9" * 5 + " " + "1" * 5,
+        "Enrolment " + "9" * 11,
+        "Code " + "Ab1" + "Cd2Ef3Gh4Ij5Kl6",
+        json.dumps({"_".join(["credential", "id"]): "CERT-9999"}),
+        "=".join(["api_key", "SyntheticSecretValue9876"]),
+        "_".join(["tok", "SyntheticProvider" + "9" * 10 + "AbCdEf"]),
+        "Registration id: " + "REG998877",
+    ):
+        with pytest.raises(AssertionError):
+            _assert_no_sensitive_tokens(fake_sample)
+
+    # 1. LLM retrieved context for certifications must never include raw IDs or non-null credential fields
     cert_ctx, _ = service.kb.lookup_structured("CERTIFICATIONS", "tell me about his certifications")
     md_chunks, _ = service.kb.search_markdown("TCS iON NQT Forage Deloitte Tata credential", k=4)
-    for raw_id in restricted_ids:
-        assert raw_id not in cert_ctx
-        assert all(raw_id not in chunk for chunk in md_chunks)
+    _assert_no_sensitive_tokens(cert_ctx)
+    for chunk in md_chunks:
+        _assert_no_sensitive_tokens(chunk)
+
+    facts = load_structured_facts()
+    assert all(cert.get("credential_id") is None for cert in facts["certifications"])
+    for restricted_key in ("registration_id", "enrolment_id", "enrollment_id", "verification_code", "user_id"):
+        assert all(restricted_key not in cert for cert in facts["certifications"])
 
     # 2. Deterministic certification answer AND LLM-routed certification prompt + reply never expose raw IDs
     det_reply, _ = service.answer("priv-cert-det", "what scores did he get in NQT and GET IT?")
     llm_reply, _ = service.answer("priv-cert-llm", "is Saketh AWS certified?")
     prompt_sent = service.llm.calls[-1][-1].content
-    for raw_id in restricted_ids:
-        assert raw_id not in det_reply
-        assert raw_id not in prompt_sent
-        assert raw_id not in llm_reply
+    _assert_no_sensitive_tokens(det_reply)
+    _assert_no_sensitive_tokens(prompt_sent)
+    _assert_no_sensitive_tokens(llm_reply)
 
     # 3. Phone number is omitted from structured_facts.json and never exposed in any LLM context
     prof_ctx, _ = service.kb.lookup_structured("GENERAL_PROFILE", "tell me about his background")
