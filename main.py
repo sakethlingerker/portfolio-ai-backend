@@ -57,6 +57,11 @@ _rate_limit_lock = threading.Lock()
 _rate_limit_checks = 0
 
 
+def _parse_bool_env(name: str, default: str = "false") -> bool:
+    """Parses an explicit boolean env flag strictly ('1'/'true'/'yes' -> True)."""
+    return os.getenv(name, default).strip().lower() in {"1", "true", "yes"}
+
+
 def get_trusted_proxy_hops() -> int:
     """Default 0 ignores X-Forwarded-For unless an established ingress topology sets TRUSTED_PROXY_HOPS."""
     raw = os.getenv("TRUSTED_PROXY_HOPS", "0").strip()
@@ -64,6 +69,42 @@ def get_trusted_proxy_hops() -> int:
         return max(0, int(raw))
     except ValueError:
         return 0
+
+
+def trust_cloudflare_headers() -> bool:
+    """Returns True only when TRUST_CLOUDFLARE_HEADERS explicitly enables cf-connecting-ip precedence."""
+    return _parse_bool_env("TRUST_CLOUDFLARE_HEADERS", "false")
+
+
+def log_proxy_diagnostics() -> bool:
+    """Returns True only when privacy-safe proxy header diagnostics are explicitly enabled."""
+    return _parse_bool_env("LOG_PROXY_DIAGNOSTICS", "false")
+
+
+def _parse_canonical_ip(raw: str | None) -> str | None:
+    """Parses and canonicalizes a single IP string, unwrapping IPv4-mapped IPv6 addresses."""
+    if not isinstance(raw, str):
+        return None
+    candidate = raw.strip()
+    if not candidate or "," in candidate:
+        return None
+    try:
+        ip_obj = ipaddress.ip_address(candidate)
+    except ValueError:
+        return None
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
+    return str(ip_obj)
+
+
+def _match_xff_pos(target_ip: str | None, xff_parts: list[str]) -> str:
+    """Returns rightmost XFF match position ('-1'/'-2'/'-3') or 'none' without logging IPs."""
+    if target_ip is None or not xff_parts:
+        return "none"
+    for offset in (1, 2, 3):
+        if len(xff_parts) >= offset and _parse_canonical_ip(xff_parts[-offset]) == target_ip:
+            return f"-{offset}"
+    return "none"
 
 
 def _prune_stale_ips_locked(now: float) -> None:
@@ -76,23 +117,47 @@ def _prune_stale_ips_locked(now: float) -> None:
 
 
 def _extract_client_ip(request: Request) -> str:
-    """Extracts client IP from rightmost trusted proxy hop when TRUSTED_PROXY_HOPS > 0."""
+    """Extracts client IP via cf-connecting-ip (when explicitly gated) or rightmost trusted XFF hop."""
+    trust_cf = trust_cloudflare_headers()
     hops = get_trusted_proxy_hops()
-    if hops > 0:
-        xff = request.headers.get("x-forwarded-for", "")
-        if xff:
-            parts = [p.strip() for p in xff.split(",") if p.strip()]
-            if len(parts) >= hops:
-                candidate = parts[-hops]
-                try:
-                    return str(ipaddress.ip_address(candidate))
-                except ValueError:
-                    pass
+
+    cf_values = request.headers.getlist("cf-connecting-ip")
+    has_cf = any(v.strip() for v in cf_values)
+    cf_ip = _parse_canonical_ip(cf_values[0]) if len(cf_values) == 1 else None
+
+    xff_raw = ",".join(request.headers.getlist("x-forwarded-for"))
+    xff_parts = [p.strip() for p in xff_raw.split(",") if p.strip()] if xff_raw else []
+
+    if log_proxy_diagnostics():
+        true_values = request.headers.getlist("true-client-ip")
+        has_true = any(v.strip() for v in true_values)
+        true_ip = _parse_canonical_ip(true_values[0]) if len(true_values) == 1 else None
+        has_client_host = bool(request.client and request.client.host)
+        logger.info(
+            "proxy_diag | has_cf_connecting_ip=%s | cf_valid=%s | has_true_client_ip=%s | true_valid=%s | xff_len=%d | cf_matches_xff_pos=%s | true_matches_xff_pos=%s | has_client_host=%s | trust_cf_headers=%s | trusted_hops=%d",
+            has_cf,
+            cf_ip is not None,
+            has_true,
+            true_ip is not None,
+            len(xff_parts),
+            _match_xff_pos(cf_ip, xff_parts),
+            _match_xff_pos(true_ip, xff_parts),
+            has_client_host,
+            trust_cf,
+            hops,
+        )
+
+    if trust_cf and cf_ip is not None:
+        return cf_ip
+
+    if hops > 0 and len(xff_parts) >= hops:
+        xff_ip = _parse_canonical_ip(xff_parts[-hops])
+        if xff_ip is not None:
+            return xff_ip
+
     if request.client and request.client.host:
-        try:
-            return str(ipaddress.ip_address(request.client.host))
-        except ValueError:
-            return request.client.host
+        host_ip = _parse_canonical_ip(request.client.host)
+        return host_ip if host_ip is not None else request.client.host
     return "unknown"
 
 

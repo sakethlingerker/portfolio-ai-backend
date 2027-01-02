@@ -210,6 +210,8 @@ docker run --rm -p 8000:8000 -e GROQ_API_KEY=your_key_here portfolio-chatbot:loc
 Runtime environment variables (see [.env.example](file:///d:/portfolio-chatbot/.env.example)):
 - `GROQ_API_KEY`: Required in production for Groq inference.
 - `TRUSTED_PROXY_HOPS`: Default `0`; set to `1` in [render.yaml](file:///d:/portfolio-chatbot/render.yaml) (verify actual ingress proxy hops after first deploy).
+- `TRUST_CLOUDFLARE_HEADERS`: Default `false`; controls whether `cf-connecting-ip` takes precedence over the `TRUSTED_PROXY_HOPS` `X-Forwarded-For` fallback (keep `false` unless behind a proxy that overwrites it; set to `"true"` in [render.yaml](file:///d:/portfolio-chatbot/render.yaml)).
+- `LOG_PROXY_DIAGNOSTICS`: Default `false`; emits privacy-safe proxy header presence/position telemetry (no raw IPs) when enabled.
 - `ENABLE_RERANKER`: Default `false`.
 - `PORT`: Listening port (defaults to `8000`).
 

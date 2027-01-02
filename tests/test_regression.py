@@ -1383,6 +1383,8 @@ def test_render_yaml_blueprint_autodeploy_trigger():
     env_map = {item["key"]: item for item in svc["envVars"]}
     assert env_map["GROQ_API_KEY"] == {"key": "GROQ_API_KEY", "sync": False}
     assert env_map["TRUSTED_PROXY_HOPS"]["value"] == "1"
+    assert env_map["TRUST_CLOUDFLARE_HEADERS"]["value"] == "true"
+    assert "LOG_PROXY_DIAGNOSTICS" not in env_map
     assert env_map["ENABLE_RERANKER"]["value"] == "false"
     assert env_map["PYTHONUNBUFFERED"]["value"] == "1"
 
@@ -1606,3 +1608,229 @@ def test_chatgroq_token_caps_and_client_config(service):
         assert c.temperature == 0.05
         assert c.max_retries == 0
         assert c.reasoning_effort is None
+
+
+# ---------------------------------------------------------------------------
+# 11. Step 4.3 Cloudflare/proxy client-IP rate limiting & diagnostics
+# ---------------------------------------------------------------------------
+def test_cloudflare_header_gating_canonicalization_and_diagnostics(client, caplog, monkeypatch):
+    # 1. Flag OFF (default unset and explicit false): cf-connecting-ip & true-client-ip ignored; XFF applies
+    monkeypatch.delenv("TRUST_CLOUDFLARE_HEADERS", raising=False)
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "1")
+    with main._rate_limit_lock:
+        main._ip_requests.clear()
+
+    for idx in range(main.RATE_LIMIT_MAX):
+        r = client.post(
+            "/chat",
+            json={"session_id": f"cf-off-{idx}", "question": "hii"},
+            headers={
+                "CF-Connecting-IP": f"198.51.100.{idx + 1}",
+                "True-Client-IP": f"192.0.2.{idx + 1}",
+                "X-Forwarded-For": "203.0.113.50",
+            },
+        )
+        assert r.status_code == 200
+    assert client.post(
+        "/chat",
+        json={"session_id": "cf-off-blocked", "question": "hii"},
+        headers={
+            "CF-Connecting-IP": "198.51.100.250",
+            "True-Client-IP": "192.0.2.250",
+            "X-Forwarded-For": "203.0.113.50",
+        },
+    ).status_code == 429
+
+    # Explicit non-truthy value still disables Cloudflare headers
+    with main._rate_limit_lock:
+        main._ip_requests.clear()
+    monkeypatch.setenv("TRUST_CLOUDFLARE_HEADERS", "false")
+    for idx in range(main.RATE_LIMIT_MAX):
+        assert client.post(
+            "/chat",
+            json={"session_id": f"cf-false-{idx}", "question": "hii"},
+            headers={"CF-Connecting-IP": f"198.51.100.{idx + 1}", "X-Forwarded-For": "203.0.113.51"},
+        ).status_code == 200
+    assert client.post(
+        "/chat",
+        json={"session_id": "cf-false-blocked", "question": "hii"},
+        headers={"CF-Connecting-IP": "198.51.100.251", "X-Forwarded-For": "203.0.113.51"},
+    ).status_code == 429
+
+    # 2. Flag ON: valid cf-connecting-ip buckets requests even when XFF rotates/spoofs; 21st -> 429
+    with main._rate_limit_lock:
+        main._ip_requests.clear()
+    monkeypatch.setenv("TRUST_CLOUDFLARE_HEADERS", "true")
+    for idx in range(main.RATE_LIMIT_MAX):
+        assert client.post(
+            "/chat",
+            json={"session_id": f"cf-on-{idx}", "question": "hii"},
+            headers={
+                "CF-Connecting-IP": "198.51.100.10",
+                "X-Forwarded-For": f"1.2.3.{idx}, 203.0.113.{idx + 1}",
+            },
+        ).status_code == 200
+    assert client.post(
+        "/chat",
+        json={"session_id": "cf-on-blocked", "question": "hii"},
+        headers={"CF-Connecting-IP": "198.51.100.10", "X-Forwarded-For": "9.9.9.9, 203.0.113.200"},
+    ).status_code == 429
+    # Different cf-connecting-ip keeps an independent bucket
+    assert client.post(
+        "/chat",
+        json={"session_id": "cf-on-other", "question": "hii"},
+        headers={"CF-Connecting-IP": "198.51.100.11", "X-Forwarded-For": "9.9.9.9, 203.0.113.200"},
+    ).status_code == 200
+
+    # 3. Flag ON: true-client-ip alone is ignored (does not bypass or override XFF)
+    with main._rate_limit_lock:
+        main._ip_requests.clear()
+    for idx in range(main.RATE_LIMIT_MAX):
+        assert client.post(
+            "/chat",
+            json={"session_id": f"tc-ignored-{idx}", "question": "hii"},
+            headers={"True-Client-IP": f"192.0.2.{idx + 1}", "X-Forwarded-For": "203.0.113.60"},
+        ).status_code == 200
+    assert client.post(
+        "/chat",
+        json={"session_id": "tc-ignored-blocked", "question": "hii"},
+        headers={"True-Client-IP": "192.0.2.250", "X-Forwarded-For": "203.0.113.60"},
+    ).status_code == 429
+
+    # 4. Flag ON: invalid cf-connecting-ip falls back safely to XFF and request.client.host
+    with main._rate_limit_lock:
+        main._ip_requests.clear()
+    for bad_cf in ("garbage-ip", "198.51.100.1, 198.51.100.2", ""):
+        for idx in range(7):
+            resp = client.post(
+                "/chat",
+                json={"session_id": f"bad-cf-{idx}", "question": "hii"},
+                headers={"CF-Connecting-IP": bad_cf, "X-Forwarded-For": "203.0.113.70"},
+            )
+            if resp.status_code == 429:
+                break
+    assert client.post(
+        "/chat",
+        json={"session_id": "bad-cf-xff-blocked", "question": "hii"},
+        headers={"CF-Connecting-IP": "not-an-ip", "X-Forwarded-For": "203.0.113.70"},
+    ).status_code == 429
+
+    # When TRUSTED_PROXY_HOPS=0 and cf-connecting-ip is invalid, falls back to request.client.host
+    with main._rate_limit_lock:
+        main._ip_requests.clear()
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "0")
+    for idx in range(main.RATE_LIMIT_MAX):
+        assert client.post(
+            "/chat",
+            json={"session_id": f"bad-cf-host-{idx}", "question": "hii"},
+            headers={"CF-Connecting-IP": "bad, list", "X-Forwarded-For": f"203.0.113.{idx + 1}"},
+        ).status_code == 200
+    assert client.post(
+        "/chat",
+        json={"session_id": "bad-cf-host-blocked", "question": "hii"},
+        headers={"CF-Connecting-IP": "bad", "X-Forwarded-For": "203.0.113.250"},
+    ).status_code == 429
+
+    # 5. Canonicalization: ::ffff:203.0.113.10 and 203.0.113.10 share one bucket
+    assert main._parse_canonical_ip("::ffff:203.0.113.10") == "203.0.113.10"
+    assert main._parse_canonical_ip(" 203.0.113.10 ") == "203.0.113.10"
+    assert main._parse_canonical_ip("1.2.3.4, 5.6.7.8") is None
+    assert main._parse_canonical_ip("") is None
+
+    with main._rate_limit_lock:
+        main._ip_requests.clear()
+    monkeypatch.setenv("TRUST_CLOUDFLARE_HEADERS", "YES")
+    for idx in range(main.RATE_LIMIT_MAX):
+        assert client.post(
+            "/chat",
+            json={"session_id": f"v4mapped-{idx}", "question": "hii"},
+            headers={"CF-Connecting-IP": "::ffff:203.0.113.10"},
+        ).status_code == 200
+    assert client.post(
+        "/chat",
+        json={"session_id": "v4mapped-blocked", "question": "hii"},
+        headers={"CF-Connecting-IP": "203.0.113.10"},
+    ).status_code == 429
+
+    # 6. Diagnostic logging: silent by default; emits privacy-safe fields (zero IPs) when enabled
+    caplog.clear()
+    monkeypatch.delenv("LOG_PROXY_DIAGNOSTICS", raising=False)
+    with caplog.at_level(logging.INFO, logger="portfolio_ai"):
+        assert client.post(
+            "/chat",
+            json={"session_id": "diag-off", "question": "hii"},
+            headers={"CF-Connecting-IP": "198.51.100.77", "X-Forwarded-For": "198.51.100.77"},
+        ).status_code == 200
+    assert "proxy_diag" not in caplog.text
+
+    caplog.clear()
+    monkeypatch.setenv("LOG_PROXY_DIAGNOSTICS", "true")
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "1")
+    with caplog.at_level(logging.INFO, logger="portfolio_ai"):
+        assert client.post(
+            "/chat",
+            json={"session_id": "diag-on", "question": "hii"},
+            headers={
+                "CF-Connecting-IP": "198.51.100.88",
+                "True-Client-IP": "192.0.2.88",
+                "X-Forwarded-For": "192.0.2.88, 198.51.100.88, 203.0.113.88",
+            },
+        ).status_code == 200
+    diag_records = [r.message for r in caplog.records if "proxy_diag" in r.message]
+    assert len(diag_records) == 1
+    diag = diag_records[0]
+    for expected_key in (
+        "has_cf_connecting_ip=True",
+        "cf_valid=True",
+        "has_true_client_ip=True",
+        "true_valid=True",
+        "xff_len=3",
+        "cf_matches_xff_pos=-2",
+        "true_matches_xff_pos=-3",
+        "has_client_host=True",
+        "trust_cf_headers=True",
+        "trusted_hops=1",
+    ):
+        assert expected_key in diag
+    assert "198.51.100" not in diag
+    assert "192.0.2" not in diag
+    assert "203.0.113" not in diag
+
+    # 7. Duplicate cf-connecting-ip headers -> cf_valid=False & fallback to multi-line X-Forwarded-For; /health logs nothing
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="portfolio_ai"):
+        assert client.get("/health", headers=[("cf-connecting-ip", "198.51.100.1")]).status_code == 200
+    assert "proxy_diag" not in caplog.text
+
+    with main._rate_limit_lock:
+        main._ip_requests.clear()
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="portfolio_ai"):
+        for idx in range(main.RATE_LIMIT_MAX):
+            assert client.post(
+                "/chat",
+                json={"session_id": f"dup-cf-{idx}", "question": "hii"},
+                headers=[
+                    ("cf-connecting-ip", f"198.51.100.{idx + 1}"),
+                    ("cf-connecting-ip", f"198.51.100.{idx + 50}"),
+                    ("x-forwarded-for", f"1.2.3.{idx}"),
+                    ("x-forwarded-for", "203.0.113.91"),
+                ],
+            ).status_code == 200
+        assert client.post(
+            "/chat",
+            json={"session_id": "dup-cf-blocked", "question": "hii"},
+            headers=[
+                ("cf-connecting-ip", "198.51.100.200"),
+                ("cf-connecting-ip", "198.51.100.201"),
+                ("x-forwarded-for", "9.9.9.9"),
+                ("x-forwarded-for", "203.0.113.91"),
+            ],
+        ).status_code == 429
+    dup_diags = [r.message for r in caplog.records if "proxy_diag" in r.message]
+    assert len(dup_diags) == main.RATE_LIMIT_MAX + 1
+    assert "has_cf_connecting_ip=True" in dup_diags[0]
+    assert "cf_valid=False" in dup_diags[0]
+    assert "xff_len=2" in dup_diags[0]
+    assert "198.51.100" not in dup_diags[0]
+    assert "203.0.113" not in dup_diags[0]

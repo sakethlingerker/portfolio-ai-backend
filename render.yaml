@@ -13,6 +13,8 @@ services:
         sync: false
       - key: TRUSTED_PROXY_HOPS
         value: "1" # Verify actual ingress proxy hop count after first Render deploy
+      - key: TRUST_CLOUDFLARE_HEADERS
+        value: "true" # Render routes ingress via Cloudflare; cf-connecting-ip takes precedence over XFF fallback
       - key: ENABLE_RERANKER
         value: "false"
       - key: PYTHONUNBUFFERED
