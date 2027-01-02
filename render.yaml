@@ -5,7 +5,7 @@ services:
     region: singapore
     plan: free
     healthCheckPath: /health
-    autoDeploy: false
+    autoDeployTrigger: "off"
     # Render free tier runs with 512 MB RAM and spins down on inactivity (cold starts).
     # Dockerfile runs Uvicorn with --workers 1 because SessionManager keeps state in memory.
     envVars:

@@ -152,17 +152,18 @@ def verify_response(
     supplied_context: str,
     question: str,
 ) -> VerificationResult:
-    """Verifies citation existence and numeric grounding against supplied_context only."""
+    """Verifies non-empty output, citation existence, and numeric grounding against supplied_context only."""
+    safe_answer = answer if isinstance(answer, str) else ""
     allowed_set = set(allowed_citation_ids)
-    cited_ids = extract_citations(answer)
+    cited_ids = extract_citations(safe_answer)
     invalid_citations = sorted({cid for cid in cited_ids if cid not in allowed_set})
-    citation_coverage = _compute_citation_coverage(answer, allowed_set)
+    citation_coverage = _compute_citation_coverage(safe_answer, allowed_set)
 
     ctx_nums = _extract_numbers(supplied_context)
     q_nums = _extract_numbers(question)
 
     ungrounded_numbers: list[str] = []
-    sentences = [s.strip() for s in _SENTENCE_SPLIT_RE.split(answer or "") if s.strip()]
+    sentences = [s.strip() for s in _SENTENCE_SPLIT_RE.split(safe_answer) if s.strip()]
     for sent in sentences:
         has_negation = bool(_NEGATION_RE.search(sent))
         for num in _extract_numbers(sent):
@@ -176,6 +177,8 @@ def verify_response(
             ungrounded_numbers.append(num.raw)
 
     failure_reasons: list[str] = []
+    if not safe_answer.strip():
+        failure_reasons.append("empty_response")
     if invalid_citations:
         failure_reasons.append("invalid_citation")
     if ungrounded_numbers:

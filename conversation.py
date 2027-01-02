@@ -7,7 +7,7 @@ import threading
 import time
 import uuid
 from dotenv import load_dotenv
-from groq import APIConnectionError, APITimeoutError, InternalServerError, RateLimitError
+from groq import APIConnectionError, APITimeoutError, InternalServerError, NotFoundError, RateLimitError
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
 from prompts import SYSTEM_PROMPT
@@ -25,6 +25,15 @@ TRANSIENT_LLM_ERRORS = (
     InternalServerError,
     TimeoutError,
 )
+# NotFoundError (404 model unavailable/deprecated) triggers model failover without
+# misclassifying an all-provider 404 outage as transient 200 rate-limit/timeout fallback.
+FALLBACK_LLM_ERRORS = TRANSIENT_LLM_ERRORS + (NotFoundError,)
+
+# Completion caps: openai/gpt-oss reasoning tokens count toward max_tokens when
+# reasoning_effort is unset, so caps keep headroom to avoid empty/truncated answers
+# while still bounding Groq quota usage and latency.
+MAIN_MAX_TOKENS = 1200
+FAST_REWRITE_MAX_TOKENS = 512
 
 _ORDINAL_MAP = {
     "first": 1, "1st": 1,
@@ -97,9 +106,30 @@ def _clean_prose_segment(segment: str) -> str:
     return segment
 
 
+def _extract_response_text(response: object) -> str:
+    """Safely extracts text from an LLM response without stringifying non-text structures."""
+    content = getattr(response, "content", None)
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = [
+            item["text"]
+            for item in content
+            if isinstance(item, dict)
+            and item.get("type") == "text"
+            and isinstance(item.get("text"), str)
+        ]
+        return "\n".join(parts) if parts else ""
+    return ""
+
+
 def clean_typography(text: str) -> str:
     """Strips reasoning tags and cleans prose typography while preserving code blocks untouched."""
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    if not isinstance(text, str):
+        return ""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE)
+    # Strip unclosed trailing <think> block (e.g., reasoning truncated at token cap) without leaking text
+    text = re.sub(r"<think>[\s\S]*$", "", text, flags=re.IGNORECASE)
     parts = _CODE_SPAN_RE.split(text)
     cleaned_parts = [
         part if idx % 2 == 1 else _clean_prose_segment(part)
@@ -230,6 +260,8 @@ class PortfolioAssistantService:
     FAST_REWRITE_MIN_TIMEOUT_S = 0.5
     MAIN_GEN_BUFFER_S = 1.0
     MIN_ATTEMPT_BUDGET_S = 0.5
+    MAIN_MAX_TOKENS = MAIN_MAX_TOKENS
+    FAST_REWRITE_MAX_TOKENS = FAST_REWRITE_MAX_TOKENS
 
     def __init__(self):
         self.kb = PortfolioKnowledgeEngine()
@@ -238,32 +270,51 @@ class PortfolioAssistantService:
         primary = ChatGroq(
             model="openai/gpt-oss-20b",
             temperature=0.05,
+            max_tokens=self.MAIN_MAX_TOKENS,
             timeout=self.PRIMARY_TIMEOUT_S,
             max_retries=0,
         )
         backup_120b = ChatGroq(
             model="openai/gpt-oss-120b",
             temperature=0.05,
+            max_tokens=self.MAIN_MAX_TOKENS,
             timeout=self.FALLBACK_TIMEOUT_S,
             max_retries=0,
         )
         backup_qwen = ChatGroq(
             model="qwen/qwen3.8-27b",
             temperature=0.05,
+            max_tokens=self.MAIN_MAX_TOKENS,
+            timeout=self.FALLBACK_TIMEOUT_S,
+            max_retries=0,
+        )
+        fast_primary = ChatGroq(
+            model="openai/gpt-oss-20b",
+            temperature=0.05,
+            max_tokens=self.FAST_REWRITE_MAX_TOKENS,
+            timeout=self.PRIMARY_TIMEOUT_S,
+            max_retries=0,
+        )
+        fast_backup_qwen = ChatGroq(
+            model="qwen/qwen3.8-27b",
+            temperature=0.05,
+            max_tokens=self.FAST_REWRITE_MAX_TOKENS,
             timeout=self.FALLBACK_TIMEOUT_S,
             max_retries=0,
         )
 
         self._llm_clients = [primary, backup_120b, backup_qwen]
+        self._fast_llm_clients = [fast_primary, fast_backup_qwen]
         self._default_llm = primary.with_fallbacks(
             [backup_120b, backup_qwen],
-            exceptions_to_handle=TRANSIENT_LLM_ERRORS,
+            exceptions_to_handle=FALLBACK_LLM_ERRORS,
         )
         self.llm = self._default_llm
-        self.fast_llm = primary.with_fallbacks(
-            [backup_qwen],
-            exceptions_to_handle=TRANSIENT_LLM_ERRORS,
+        self._default_fast_llm = fast_primary.with_fallbacks(
+            [fast_backup_qwen],
+            exceptions_to_handle=FALLBACK_LLM_ERRORS,
         )
+        self.fast_llm = self._default_fast_llm
 
     GATE_BYPASS_POLICY = "exact_only"  # Dev-calibrated Step 3B policy: exact_registry bypasses gate; entity_mention uses sparse/dense gate
 
@@ -799,7 +850,7 @@ class PortfolioAssistantService:
                     [HumanMessage(content=rewrite_prompt)],
                     timeout=rewrite_timeout,
                 )
-                rewritten = clean_typography(res.content)
+                rewritten = clean_typography(_extract_response_text(res))
                 if 3 <= len(rewritten) <= 250:
                     return rewritten, True, None, None
             except Exception as exc:
@@ -1150,7 +1201,7 @@ class PortfolioAssistantService:
                 if time.monotonic() > deadline:
                     raise TimeoutError("Total inference deadline exceeded.")
                 return res, attempted, fallbacks
-            except TRANSIENT_LLM_ERRORS as exc:
+            except FALLBACK_LLM_ERRORS as exc:
                 logger.warning(
                     "LLM provider attempt %d failed (%s).",
                     attempted,
@@ -1720,7 +1771,7 @@ class PortfolioAssistantService:
             meta["attempted_models"] = attempted
             meta["fallback_count"] = fallbacks
             meta["inference_ms"] = round((time.monotonic() - t_inf) * 1000, 1)
-            reply = clean_typography(response.content)
+            reply = clean_typography(_extract_response_text(response))
         except RateLimitError as exc:
             logger.warning("Main LLM inference hit rate limit (%s).", type(exc).__name__)
             meta["inference_ms"] = round((time.monotonic() - t_inf) * 1000, 1)
@@ -1761,7 +1812,8 @@ class PortfolioAssistantService:
         final_intent = intent
         if not ver_res.passed:
             logger.warning(
-                "Verifier rejected LLM answer: invalid_citations=%d ungrounded_numbers=%d",
+                "Verifier rejected LLM answer: reasons=%s invalid_citations=%d ungrounded_numbers=%d",
+                ",".join(ver_res.failure_reasons),
                 len(ver_res.invalid_citations),
                 len(ver_res.ungrounded_numbers),
             )

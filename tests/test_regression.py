@@ -11,8 +11,9 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+import yaml
 from fastapi.testclient import TestClient
-from groq import AuthenticationError, BadRequestError, InternalServerError, RateLimitError
+from groq import AuthenticationError, BadRequestError, InternalServerError, NotFoundError, RateLimitError
 from langchain_core.runnables import RunnableLambda
 
 os.environ.setdefault("GROQ_API_KEY", "test-offline-dummy-key")
@@ -22,6 +23,9 @@ if str(ROOT_DIR) not in sys.path:
 
 import main  # noqa: E402
 from conversation import (  # noqa: E402
+    FALLBACK_LLM_ERRORS,
+    FAST_REWRITE_MAX_TOKENS,
+    MAIN_MAX_TOKENS,
     PortfolioAssistantService,
     SessionManager,
     TRANSIENT_LLM_ERRORS,
@@ -29,6 +33,7 @@ from conversation import (  # noqa: E402
 )
 from prompts import SYSTEM_PROMPT, build_system_prompt, load_structured_facts  # noqa: E402
 from retrieval import normalize_text  # noqa: E402
+from verifier import verify_response  # noqa: E402
 
 
 PHONE_PATTERN = re.compile(
@@ -457,7 +462,11 @@ def test_session_history_cap_and_fallback_exceptions(service):
     assert len(snap.history) == SessionManager.MAX_HISTORY == 20
 
     assert Exception not in service._default_llm.exceptions_to_handle
-    assert service._default_llm.exceptions_to_handle == TRANSIENT_LLM_ERRORS
+    assert service._default_llm.exceptions_to_handle == FALLBACK_LLM_ERRORS
+    assert service._default_fast_llm.exceptions_to_handle == FALLBACK_LLM_ERRORS
+    assert NotFoundError in FALLBACK_LLM_ERRORS
+    assert NotFoundError not in TRANSIENT_LLM_ERRORS
+    assert BadRequestError not in FALLBACK_LLM_ERRORS
 
 
 # ---------------------------------------------------------------------------
@@ -1352,3 +1361,248 @@ def test_empty_question_validation_and_health_compat(client):
         "stage_summary",
     }
     assert expected_fields.issubset(set(main.ChatContext.model_fields.keys()))
+
+
+# ---------------------------------------------------------------------------
+# 10. Step 4.2 pre-deploy fixes: render.yaml, Groq 404, empty/think, max_tokens
+# ---------------------------------------------------------------------------
+def test_render_yaml_blueprint_autodeploy_trigger():
+    data = yaml.safe_load((ROOT_DIR / "render.yaml").read_text(encoding="utf-8"))
+    assert isinstance(data, dict) and len(data.get("services", [])) == 1
+    svc = data["services"][0]
+    assert svc["name"] == "portfolio-chatbot-api"
+    assert svc["type"] == "web"
+    assert svc["runtime"] == "docker"
+    assert svc["region"] == "singapore"
+    assert svc["plan"] == "free"
+    assert svc["healthCheckPath"] == "/health"
+    assert "autoDeploy" not in svc
+    assert svc["autoDeployTrigger"] == "off"
+    assert isinstance(svc["autoDeployTrigger"], str)
+
+    env_map = {item["key"]: item for item in svc["envVars"]}
+    assert env_map["GROQ_API_KEY"] == {"key": "GROQ_API_KEY", "sync": False}
+    assert env_map["TRUSTED_PROXY_HOPS"]["value"] == "1"
+    assert env_map["ENABLE_RERANKER"]["value"] == "false"
+    assert env_map["PYTHONUNBUFFERED"]["value"] == "1"
+
+
+def test_groq_404_not_found_fallback_and_all_404_502(client, caplog, monkeypatch):
+    def make_404_error(msg: str) -> NotFoundError:
+        req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+        resp = httpx.Response(status_code=404, request=req)
+        return NotFoundError(msg, response=resp, body=None)
+
+    svc = main.assistant_service
+    monkeypatch.setattr(svc, "llm", svc._default_llm)
+
+    # a. Primary 404, backup succeeds -> 200 grounded answer with citations and session_id
+    calls_a = {"primary": 0, "backup_1": 0, "backup_2": 0}
+
+    def primary_404(_msgs, timeout=None):
+        calls_a["primary"] += 1
+        raise make_404_error("PROVIDER_SECRET_404_PRIMARY")
+
+    def backup_ok(_msgs, timeout=None):
+        calls_a["backup_1"] += 1
+        return SimpleNamespace(
+            content="rVAD 2.0 evaluated VAD against SRT subtitle intervals in IIIT Hyderabad research."
+        )
+
+    def backup_unused(_msgs, timeout=None):
+        calls_a["backup_2"] += 1
+        return SimpleNamespace(content="Should not be called.")
+
+    monkeypatch.setattr(
+        svc,
+        "_llm_clients",
+        [RunnableLambda(primary_404), RunnableLambda(backup_ok), RunnableLambda(backup_unused)],
+    )
+    with caplog.at_level(logging.WARNING, logger="portfolio_ai"):
+        r_ok = client.post(
+            "/chat",
+            json={"session_id": "404-ok-sess", "question": "how did rVAD 2.0 handle false negatives?"},
+        )
+    assert r_ok.status_code == 200
+    body_ok = r_ok.json()
+    assert body_ok["session_id"] == "404-ok-sess"
+    assert len(body_ok["citations"]) >= 1
+    assert "rVAD 2.0" in body_ok["answer"]
+    assert calls_a == {"primary": 1, "backup_1": 1, "backup_2": 0}
+    assert "NotFoundError" in caplog.text
+    assert "PROVIDER_SECRET_404_PRIMARY" not in caplog.text
+
+    # b. All clients 404 -> propagates to main.py 502 shape (never 200 RATE_LIMIT/DEADLINE)
+    caplog.clear()
+    calls_b = [0, 0, 0]
+
+    def make_failing_client(idx: int):
+        def _fail(_msgs, timeout=None):
+            calls_b[idx] += 1
+            raise make_404_error(f"PROVIDER_BODY_DO_NOT_LEAK_{idx}")
+        return RunnableLambda(_fail)
+
+    monkeypatch.setattr(svc, "_llm_clients", [make_failing_client(0), make_failing_client(1), make_failing_client(2)])
+    with caplog.at_level(logging.ERROR, logger="portfolio_ai"):
+        r_502 = client.post(
+            "/chat",
+            json={"session_id": "404-all-sess", "question": "how did rVAD 2.0 handle false negatives?"},
+        )
+    assert r_502.status_code == 502
+    body_502 = r_502.json()
+    assert body_502["session_id"] == "404-all-sess"
+    assert body_502["citations"] == []
+    assert "temporary issue" in body_502["detail"].lower()
+    assert "PROVIDER_BODY_DO_NOT_LEAK" not in body_502["detail"]
+    assert "PROVIDER_BODY_DO_NOT_LEAK" not in caplog.text
+    assert "NotFoundError" in caplog.text
+    assert calls_b == [1, 1, 1]
+
+    # c. fast_llm rewrite 404 -> failover works and all-404 falls back safely without crash
+    svc.sessions.reset("404-fu-sess")
+    svc.sessions.record_turn(
+        "404-fu-sess",
+        "What research did he do?",
+        "IIIT Hyderabad Speech Lab internship.",
+        last_topic="IIIT Hyderabad Speech Lab Research",
+        last_intent="CAREER_AND_EXPERIENCE",
+        last_project_ids=[],
+    )
+    snap = svc.sessions.snapshot("404-fu-sess")
+
+    fast_chain = RunnableLambda(primary_404).with_fallbacks(
+        [RunnableLambda(lambda _msgs, timeout=None: SimpleNamespace(content="What were the IIIT Hyderabad Speech Lab VAD metrics?"))],
+        exceptions_to_handle=FALLBACK_LLM_ERRORS,
+    )
+    monkeypatch.setattr(svc, "fast_llm", fast_chain)
+    rewritten, is_fu, _, _ = svc._resolve_followup("how did it handle noise?", snap, deadline=time.monotonic() + 22.0)
+    assert is_fu is True
+    assert "VAD metrics" in rewritten
+
+    all_404_fast = RunnableLambda(primary_404).with_fallbacks(
+        [RunnableLambda(primary_404)],
+        exceptions_to_handle=FALLBACK_LLM_ERRORS,
+    )
+    monkeypatch.setattr(svc, "fast_llm", all_404_fast)
+    fallback_q, is_fu_fb, _, _ = svc._resolve_followup("how did it handle noise?", snap, deadline=time.monotonic() + 22.0)
+    assert is_fu_fb is True
+    assert "IIIT Hyderabad Speech Lab Research" in fallback_q
+    assert "how did it handle noise?" in fallback_q
+
+
+def test_empty_think_none_and_non_string_llm_responses(service, monkeypatch):
+    # Direct verifier checks for empty/whitespace/None/list/dict (never stringifies non-strings)
+    for blank in ("", "   \n\t  ", None, ["item"], {"text": "dict_should_not_stringify"}):
+        vr = verify_response(blank, {"kb:a"}, "Context text 2025", "question")
+        assert vr.passed is False
+        assert "empty_response" in vr.failure_reasons
+
+    # clean_typography strips closed and unclosed <think> while preserving normal text
+    assert clean_typography("<think>internal</think>") == ""
+    assert clean_typography("<think>unclosed reasoning cut off") == ""
+    assert clean_typography("Grounded answer <think>unclosed reasoning") == "Grounded answer"
+    assert clean_typography("Normal **bold** response.") == "Normal **bold** response."
+
+    # Pipeline verifier_fallback when chunks exist for empty, whitespace, think-only, unclosed <think>, None, non-string, and non-text list blocks
+    malformed_payloads = [
+        SimpleNamespace(content=""),
+        SimpleNamespace(content="   \n\t  "),
+        SimpleNamespace(content="<think>private chain of thought</think>"),
+        SimpleNamespace(content="<think>unclosed chain of thought truncated at cap"),
+        SimpleNamespace(content=None),
+        SimpleNamespace(content=["unexpected", "list"]),
+        SimpleNamespace(content={"type": "text", "text": "top-level dict ignored"}),
+        SimpleNamespace(
+            content=[
+                {"type": "reasoning", "text": "SECRET_REASONING_TEXT"},
+                {"type": "tool_use", "text": "SECRET_TOOL_TEXT"},
+            ]
+        ),
+        SimpleNamespace(),
+    ]
+    for idx, payload in enumerate(malformed_payloads):
+        class StaticMalformedLLM:
+            def __init__(self, res):
+                self._res = res
+            def invoke(self, _msgs, timeout=None):
+                return self._res
+
+        service.llm = StaticMalformedLLM(payload)
+        reply, intent, meta = service.answer_with_meta(
+            f"malformed-{idx}",
+            "how did rVAD 2.0 handle false negatives?",
+        )
+        assert meta["execution_path"] == "verifier_fallback"
+        assert meta["verification_passed"] is False
+        assert reply.startswith("From Saketh's portfolio records:")
+        assert "<think>" not in reply.lower()
+        assert "SECRET_REASONING_TEXT" not in reply
+        assert "SECRET_TOOL_TEXT" not in reply
+        assert len(meta["citations"]) == 1
+        assert meta["citations"][0]["chunk_id"] == meta["retrieved_chunk_ids"][0]
+
+    # List content with mixed blocks extracts ONLY type="text" blocks and drops reasoning/tool blocks
+    service.llm = SimpleNamespace(
+        invoke=lambda _msgs, timeout=None: SimpleNamespace(
+            content=[
+                {"type": "reasoning", "text": "INTERNAL_CHAIN_OF_THOUGHT"},
+                {"type": "tool_use", "text": "INTERNAL_TOOL_CALL"},
+                {"type": "text", "text": "rVAD 2.0 evaluated VAD against SRT subtitle intervals."},
+            ]
+        )
+    )
+    list_ok_reply, _, list_ok_meta = service.answer_with_meta(
+        "list-text-ok",
+        "how did rVAD 2.0 handle false negatives?",
+    )
+    assert list_ok_meta["execution_path"] == "llm"
+    assert list_ok_meta["verification_passed"] is True
+    assert list_ok_reply == "rVAD 2.0 evaluated VAD against SRT subtitle intervals."
+    assert "INTERNAL_CHAIN_OF_THOUGHT" not in list_ok_reply
+    assert "INTERNAL_TOOL_CALL" not in list_ok_reply
+
+    # When NO markdown chunks exist (structured evidence only), empty/None falls back to clean abstention with citations=[]
+    monkeypatch.setattr(
+        service.kb,
+        "search_markdown",
+        lambda *_a, **_kw: ([], 0.0),
+    )
+    service.llm = SimpleNamespace(invoke=lambda _msgs, timeout=None: SimpleNamespace(content=None))
+    abs_reply, abs_intent, abs_meta = service.answer_with_meta(
+        "malformed-no-chunks",
+        "how does Crop Recommendation System classify crops?",
+    )
+    assert abs_meta["execution_path"] == "verifier_fallback"
+    assert abs_intent == "LOW_RELEVANCE_ABSTAIN"
+    assert abs_meta["citations"] == []
+    assert "don't have verified portfolio context" in abs_reply.lower()
+
+
+def test_chatgroq_token_caps_and_client_config(service):
+    assert MAIN_MAX_TOKENS == 1200
+    assert FAST_REWRITE_MAX_TOKENS == 512
+    assert service.MAIN_MAX_TOKENS == 1200
+    assert service.FAST_REWRITE_MAX_TOKENS == 512
+
+    assert [c.model_name for c in service._llm_clients] == [
+        "openai/gpt-oss-20b",
+        "openai/gpt-oss-120b",
+        "qwen/qwen3.8-27b",
+    ]
+    for c in service._llm_clients:
+        assert c.max_tokens == 1200
+        assert c._default_params["max_tokens"] == 1200
+        assert c.temperature == 0.05
+        assert c.max_retries == 0
+        assert c.reasoning_effort is None
+
+    assert [c.model_name for c in service._fast_llm_clients] == [
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b",
+    ]
+    for c in service._fast_llm_clients:
+        assert c.max_tokens == 512
+        assert c._default_params["max_tokens"] == 512
+        assert c.temperature == 0.05
+        assert c.max_retries == 0
+        assert c.reasoning_effort is None

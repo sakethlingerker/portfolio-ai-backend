@@ -214,7 +214,7 @@ Runtime environment variables (see [.env.example](file:///d:/portfolio-chatbot/.
 - `PORT`: Listening port (defaults to `8000`).
 
 ### Render Notes
-[render.yaml](file:///d:/portfolio-chatbot/render.yaml) targets a Docker web service in `singapore` (`plan: free`, `healthCheckPath: /health`, `autoDeploy: false`). Render free-tier containers operate within **512 MB RAM** and spin down after inactivity (incurring container cold-start latency on the first wake-up request), and `--workers 1` is enforced so in-memory `SessionManager` history remains consistent within a live worker process.
+[render.yaml](file:///d:/portfolio-chatbot/render.yaml) targets a Docker web service in `singapore` (`plan: free`, `healthCheckPath: /health`, `autoDeployTrigger: "off"`). Render free-tier containers operate within **512 MB RAM** and spin down after inactivity (incurring container cold-start latency on the first wake-up request), and `--workers 1` is enforced so in-memory `SessionManager` history remains consistent within a live worker process.
 
 ---
 
